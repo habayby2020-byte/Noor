@@ -1,11 +1,8 @@
 
-name: Auto Extract All Archives
+name: Manual Archive Extractor
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - main
 
 permissions:
   contents: write
@@ -18,17 +15,23 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Install Extraction Tools
+      - name: Install Tools
         run: |
           sudo apt-get update
           sudo apt-get install -y p7zip-full unzip unrar-free
 
-      - name: Find and Extract All Archives
+      - name: Extract Archives To Repository Root
         shell: bash
         run: |
-          set -e
+          set -euo pipefail
+
+          ROOT="$GITHUB_WORKSPACE"
+          TEMP="$RUNNER_TEMP/archive-temp"
+
+          mkdir -p "$TEMP"
 
           declare -A processed
+          counter=0
 
           while true; do
             found=0
@@ -38,7 +41,7 @@ jobs:
               [[ -n "${processed["$file"]+yes}" ]] && continue
 
               case "${file,,}" in
-                *.zip|*.7z|*.rar|*.tar|*.gz|*.bz2|*.xz|*.tgz|*.tbz2|*.txz)
+                *.zip|*.7z|*.rar|*.tar|*.tar.gz|*.tgz|*.tar.bz2|*.tbz2|*.tar.xz|*.txz)
                   ;;
                 *)
                   continue
@@ -47,33 +50,38 @@ jobs:
 
               processed["$file"]=1
               found=1
+              counter=$((counter + 1))
+
+              DEST="$TEMP/$counter"
+              mkdir -p "$DEST"
 
               echo "Extracting: $file"
 
               case "${file,,}" in
                 *.zip)
-                  unzip -o "$file" -d "$GITHUB_WORKSPACE"
+                  unzip -o "$file" -d "$DEST"
                   ;;
                 *.rar)
-                  unrar-free -x "$file" "$GITHUB_WORKSPACE/"
+                  7z x -y "$file" "-o$DEST"
                   ;;
                 *)
-                  7z x -y -aos \
-                    "-o$GITHUB_WORKSPACE" \
-                    "$file"
+                  7z x -y "$file" "-o$DEST"
                   ;;
               esac
 
+              find "$DEST" -type f -exec cp -n -t "$ROOT" -- {} +
+
+              find "$DEST" -depth -type d -empty -delete
+
             done < <(
-              find "$GITHUB_WORKSPACE" \
+              find "$ROOT" \
                 -type f \
                 -not -path '*/.git/*' \
+                -not -path '*/.github/*' \
                 -print0
             )
 
-            if [[ "$found" -eq 0 ]]; then
-              break
-            fi
+            [[ "$found" -eq 0 ]] && break
           done
 
       - name: Commit Extracted Files
@@ -84,7 +92,7 @@ jobs:
           git add -A
 
           if ! git diff --cached --quiet; then
-            git commit -m "Automatically extract all archives"
+            git commit -m "Extract archives into repository root"
             git push
           else
             echo "No new files to commit."
