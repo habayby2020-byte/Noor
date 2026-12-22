@@ -1,0 +1,511 @@
+name: Build APK
+
+# الملفان المطلوبان في المستودع فقط:
+#   1) index.html                      (ملف التطبيق)
+#   2) .github/workflows/build-apk.yml (هذا الملف)
+# هذا السير يولّد مشروع أندرويد كاملاً (الأذونات + الأكواد + Gradle) ثم يبني ملف APK.
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Find index.html
+        run: |
+          if [ ! -f index.html ]; then
+            echo "::error::ملف index.html غير موجود في جذر المستودع. ارفعه بجانب مجلد .github"
+            find . -not -path './.git/*' -type f | head -n 40
+            exit 1
+          fi
+          echo "index.html: $(wc -c < index.html) bytes"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+
+      - name: Prepare Android SDK
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          SDKM="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          if [ -x "$SDKM" ]; then
+            yes | "$SDKM" --licenses > /dev/null 2>&1 || true
+            "$SDKM" "platforms;android-34" "build-tools;34.0.0" > /dev/null || true
+          else
+            echo "sdkmanager غير موجود، سنعتمد على التنزيل التلقائي من Gradle"
+          fi
+
+      - name: Generate Android project
+        run: |
+          P="$GITHUB_WORKSPACE/_noor_android"
+          rm -rf "$P"
+          mkdir -p "$P/app/src/main/assets"
+          cp index.html "$P/app/src/main/assets/index.html"
+          mkdir -p "$(dirname "$P/settings.gradle.kts")"
+          cat > "$P/settings.gradle.kts" <<'NOOR_EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories { google(); mavenCentral() }
+          }
+          rootProject.name = "NoorCamera"
+          include(":app")
+          NOOR_EOF
+          mkdir -p "$(dirname "$P/build.gradle.kts")"
+          cat > "$P/build.gradle.kts" <<'NOOR_EOF'
+          plugins {
+              id("com.android.application") version "8.5.2" apply false
+              id("org.jetbrains.kotlin.android") version "1.9.24" apply false
+          }
+          NOOR_EOF
+          mkdir -p "$(dirname "$P/gradle.properties")"
+          cat > "$P/gradle.properties" <<'NOOR_EOF'
+          org.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8
+          android.useAndroidX=true
+          android.nonTransitiveRClass=true
+          kotlin.code.style=official
+          NOOR_EOF
+          mkdir -p "$(dirname "$P/app/build.gradle.kts")"
+          cat > "$P/app/build.gradle.kts" <<'NOOR_EOF'
+          plugins {
+              id("com.android.application")
+              id("org.jetbrains.kotlin.android")
+          }
+
+          // توقيع الإصدار: إذا وُجد مفتاح في المتغيرات البيئية (CI) يُستخدم، وإلا يُوقَّع بمفتاح debug ليعمل البناء محلياً
+          val ksPath: String? = System.getenv("NOOR_KS_PATH")
+
+          android {
+              namespace = "com.noor.camera"
+              compileSdk = 34
+
+              defaultConfig {
+                  applicationId = "com.noor.camera"
+                  minSdk = 26
+                  targetSdk = 34
+                  versionCode = 1
+                  versionName = "1.0"
+              }
+
+              signingConfigs {
+                  if (ksPath != null) {
+                      create("ci") {
+                          storeFile = file(ksPath)
+                          storePassword = System.getenv("NOOR_KS_PASS")
+                          keyAlias = System.getenv("NOOR_KS_ALIAS") ?: "noor"
+                          keyPassword = System.getenv("NOOR_KS_PASS")
+                      }
+                  }
+              }
+
+              buildTypes {
+                  release {
+                      isMinifyEnabled = false
+                      signingConfig = if (ksPath != null) signingConfigs.getByName("ci") else signingConfigs.getByName("debug")
+                  }
+              }
+
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+              kotlinOptions { jvmTarget = "17" }
+
+              lint {
+                  abortOnError = false
+                  checkReleaseBuilds = false
+              }
+          }
+
+          dependencies {
+              implementation("androidx.core:core-ktx:1.13.1")
+              implementation("androidx.appcompat:appcompat:1.7.0")
+              implementation("androidx.activity:activity-ktx:1.9.1")
+              implementation("androidx.webkit:webkit:1.11.0")
+          }
+          NOOR_EOF
+          mkdir -p "$(dirname "$P/app/proguard-rules.pro")"
+          cat > "$P/app/proguard-rules.pro" <<'NOOR_EOF'
+          # لا قواعد خاصة: التقليص (minify) متوقف في هذا المشروع
+          NOOR_EOF
+          mkdir -p "$(dirname "$P/app/src/main/AndroidManifest.xml")"
+          cat > "$P/app/src/main/AndroidManifest.xml" <<'NOOR_EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+              <!-- الكاميرا والصوت (تسجيل الفيديو) -->
+              <uses-permission android:name="android.permission.CAMERA" />
+              <uses-permission android:name="android.permission.RECORD_AUDIO" />
+              <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+
+              <!-- الكشاف -->
+              <uses-permission android:name="android.permission.FLASHLIGHT" />
+
+              <!-- الشبكة (الخطوط فقط؛ كل المعالجة تتم على الجهاز) -->
+              <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+              <!-- إبقاء الشاشة مضاءة أثناء التصوير الطويل + الاهتزاز عند انتهاء المعالجة -->
+              <uses-permission android:name="android.permission.WAKE_LOCK" />
+              <uses-permission android:name="android.permission.VIBRATE" />
+
+              <!-- حفظ الصور/الفيديو في المعرض: أندرويد 8 و9 فقط (من 10 فما فوق يُستخدم MediaStore بدون إذن) -->
+              <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
+
+              <uses-feature android:name="android.hardware.camera" android:required="true" />
+              <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+              <uses-feature android:name="android.hardware.camera.flash" android:required="false" />
+              <uses-feature android:name="android.hardware.microphone" android:required="false" />
+              <uses-feature android:name="android.hardware.sensor.gyroscope" android:required="false" />
+              <uses-feature android:name="android.hardware.touchscreen.multitouch" android:required="false" />
+
+              <application
+                  android:allowBackup="false"
+                  android:hardwareAccelerated="true"
+                  android:icon="@mipmap/ic_launcher"
+                  android:roundIcon="@mipmap/ic_launcher"
+                  android:label="@string/app_name"
+                  android:largeHeap="true"
+                  android:supportsRtl="true"
+                  android:usesCleartextTraffic="false"
+                  android:theme="@style/Theme.Noor">
+
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:launchMode="singleTask"
+                      android:screenOrientation="fullSensor"
+                      android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|uiMode|density">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          NOOR_EOF
+          mkdir -p "$(dirname "$P/app/src/main/java/com/noor/camera/MainActivity.kt")"
+          cat > "$P/app/src/main/java/com/noor/camera/MainActivity.kt" <<'NOOR_EOF'
+          package com.noor.camera
+
+          import android.Manifest
+          import android.annotation.SuppressLint
+          import android.content.pm.PackageManager
+          import android.os.Build
+          import android.os.Bundle
+          import android.view.WindowManager
+          import android.webkit.PermissionRequest
+          import android.webkit.WebChromeClient
+          import android.webkit.WebResourceRequest
+          import android.webkit.WebResourceResponse
+          import android.webkit.WebView
+          import android.webkit.WebViewClient
+          import androidx.activity.OnBackPressedCallback
+          import androidx.activity.result.contract.ActivityResultContracts
+          import androidx.appcompat.app.AppCompatActivity
+          import androidx.core.content.ContextCompat
+          import androidx.webkit.WebViewAssetLoader
+
+          /**
+           * يعرض تطبيق "نور" (index.html في assets) داخل WebView عبر عنوان https محلي آمن،
+           * وهذا شرط تشغيل الكاميرا (getUserMedia). كل المعالجة تتم على الجهاز.
+           */
+          class MainActivity : AppCompatActivity() {
+
+              private lateinit var web: WebView
+              private var pending: PermissionRequest? = null
+
+              private val askPerms = registerForActivityResult(
+                  ActivityResultContracts.RequestMultiplePermissions()
+              ) {
+                  pending?.let { answer(it, ask = false) }
+                  pending = null
+              }
+
+              private fun has(p: String) =
+                  ContextCompat.checkSelfPermission(this, p) == PackageManager.PERMISSION_GRANTED
+
+              /** يمنح الصفحة الكاميرا/الميكروفون إذا كان الإذن موجوداً في النظام، وإلا يطلبه أولاً. */
+              private fun answer(req: PermissionRequest, ask: Boolean) {
+                  val need = mutableListOf<String>()
+                  for (r in req.resources) {
+                      if (r == PermissionRequest.RESOURCE_VIDEO_CAPTURE && !has(Manifest.permission.CAMERA)) need += Manifest.permission.CAMERA
+                      if (r == PermissionRequest.RESOURCE_AUDIO_CAPTURE && !has(Manifest.permission.RECORD_AUDIO)) need += Manifest.permission.RECORD_AUDIO
+                  }
+                  if (need.isNotEmpty() && ask) {
+                      pending = req
+                      askPerms.launch(need.toTypedArray())
+                      return
+                  }
+                  val ok = req.resources.filter {
+                      (it == PermissionRequest.RESOURCE_VIDEO_CAPTURE && has(Manifest.permission.CAMERA)) ||
+                          (it == PermissionRequest.RESOURCE_AUDIO_CAPTURE && has(Manifest.permission.RECORD_AUDIO))
+                  }
+                  if (ok.isEmpty()) req.deny() else req.grant(ok.toTypedArray())
+              }
+
+              private fun requestBasePermissions() {
+                  val list = mutableListOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
+                  if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) list += Manifest.permission.WRITE_EXTERNAL_STORAGE
+                  val missing = list.filter { !has(it) }
+                  if (missing.isNotEmpty()) askPerms.launch(missing.toTypedArray())
+              }
+
+              @SuppressLint("SetJavaScriptEnabled")
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+
+                  web = WebView(this)
+                  setContentView(web)
+
+                  val loader = WebViewAssetLoader.Builder()
+                      .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+                      .build()
+
+                  web.settings.apply {
+                      javaScriptEnabled = true
+                      domStorageEnabled = true
+                      mediaPlaybackRequiresUserGesture = false
+                      allowFileAccess = false
+                      allowContentAccess = false
+                      builtInZoomControls = false
+                      displayZoomControls = false
+                      setSupportZoom(false)
+                  }
+
+                  web.webViewClient = object : WebViewClient() {
+                      override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
+                          loader.shouldInterceptRequest(request.url)
+                  }
+
+                  web.webChromeClient = object : WebChromeClient() {
+                      override fun onPermissionRequest(request: PermissionRequest) {
+                          runOnUiThread { answer(request, ask = true) }
+                      }
+                  }
+
+                  web.addJavascriptInterface(NativeBridge(this), "NoorNative")
+
+                  onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+                      override fun handleOnBackPressed() {
+                          web.evaluateJavascript("(window.__back&&window.__back())+''") { r ->
+                              if (r?.contains("true") != true) {
+                                  isEnabled = false
+                                  onBackPressedDispatcher.onBackPressed()
+                              }
+                          }
+                      }
+                  })
+
+                  requestBasePermissions()
+                  web.loadUrl("https://appassets.androidplatform.net/assets/index.html")
+              }
+
+              override fun onResume() { super.onResume(); web.onResume() }
+              override fun onPause() { web.onPause(); super.onPause() }
+              override fun onDestroy() { web.destroy(); super.onDestroy() }
+          }
+          NOOR_EOF
+          mkdir -p "$(dirname "$P/app/src/main/java/com/noor/camera/NativeBridge.kt")"
+          cat > "$P/app/src/main/java/com/noor/camera/NativeBridge.kt" <<'NOOR_EOF'
+          package com.noor.camera
+
+          import android.content.ContentValues
+          import android.content.Context
+          import android.media.MediaScannerConnection
+          import android.net.Uri
+          import android.os.Build
+          import android.os.Environment
+          import android.os.Handler
+          import android.os.Looper
+          import android.provider.MediaStore
+          import android.util.Base64
+          import android.webkit.JavascriptInterface
+          import android.widget.Toast
+          import java.io.File
+          import java.io.FileOutputStream
+          import java.io.OutputStream
+
+          /**
+           * جسر JavaScript ← أندرويد لحفظ الصور والفيديو في المعرض.
+           * (روابط blob:/download لا تعمل داخل WebView، فتصل الملفات على دفعات base64.)
+           */
+          class NativeBridge(private val ctx: Context) {
+
+              private val ui = Handler(Looper.getMainLooper())
+              private var out: OutputStream? = null
+              private var uri: Uri? = null
+              private var file: File? = null
+              private var mime = "application/octet-stream"
+
+              private fun toast(m: String) = ui.post { Toast.makeText(ctx, m, Toast.LENGTH_SHORT).show() }
+
+              @JavascriptInterface
+              fun begin(name: String, mimeType: String): Boolean {
+                  abort()
+                  return try {
+                      mime = mimeType.substringBefore(';').trim().ifEmpty { "application/octet-stream" }
+                      val safe = name.replace(Regex("[^A-Za-z0-9._-]"), "_")
+                      val kind = when {
+                          mime.startsWith("image/") -> 0
+                          mime.startsWith("video/") -> 1
+                          else -> 2
+                      }
+                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                          val rel = when (kind) { 0 -> "Pictures/Noor"; 1 -> "Movies/Noor"; else -> "Download/Noor" }
+                          val values = ContentValues().apply {
+                              put(MediaStore.MediaColumns.DISPLAY_NAME, safe)
+                              put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                              put(MediaStore.MediaColumns.RELATIVE_PATH, rel)
+                              put(MediaStore.MediaColumns.IS_PENDING, 1)
+                          }
+                          val coll = when (kind) {
+                              0 -> MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                              1 -> MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                              else -> MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                          }
+                          uri = ctx.contentResolver.insert(coll, values)
+                          out = uri?.let { ctx.contentResolver.openOutputStream(it) }
+                      } else {
+                          val base = when (kind) {
+                              0 -> Environment.DIRECTORY_PICTURES
+                              1 -> Environment.DIRECTORY_MOVIES
+                              else -> Environment.DIRECTORY_DOWNLOADS
+                          }
+                          val dir = File(Environment.getExternalStoragePublicDirectory(base), "Noor").apply { mkdirs() }
+                          val target = File(dir, safe)
+                          file = target
+                          out = FileOutputStream(target)
+                      }
+                      out != null
+                  } catch (e: Exception) {
+                      abort()
+                      false
+                  }
+              }
+
+              @JavascriptInterface
+              fun chunk(b64: String) {
+                  out?.write(Base64.decode(b64, Base64.DEFAULT))
+              }
+
+              @JavascriptInterface
+              fun end() {
+                  try {
+                      out?.flush(); out?.close()
+                      out = null
+                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                          uri?.let {
+                              val v = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+                              ctx.contentResolver.update(it, v, null, null)
+                          }
+                      } else {
+                          file?.let { MediaScannerConnection.scanFile(ctx, arrayOf(it.absolutePath), arrayOf(mime), null) }
+                      }
+                      toast("تم الحفظ في المعرض")
+                  } catch (e: Exception) {
+                      toast("تعذّر الحفظ")
+                  } finally {
+                      uri = null; file = null
+                  }
+              }
+
+              @JavascriptInterface
+              fun abort() {
+                  try { out?.close() } catch (e: Exception) { }
+                  out = null
+                  try { uri?.let { ctx.contentResolver.delete(it, null, null) } } catch (e: Exception) { }
+                  try { file?.delete() } catch (e: Exception) { }
+                  uri = null; file = null
+              }
+          }
+          NOOR_EOF
+          mkdir -p "$(dirname "$P/app/src/main/res/values/strings.xml")"
+          cat > "$P/app/src/main/res/values/strings.xml" <<'NOOR_EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <string name="app_name">نور — الكاميرا الذكية</string>
+          </resources>
+          NOOR_EOF
+          mkdir -p "$(dirname "$P/app/src/main/res/values/colors.xml")"
+          cat > "$P/app/src/main/res/values/colors.xml" <<'NOOR_EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <color name="noor_bg">#0B0C10</color>
+              <color name="noor_accent">#FFC861</color>
+          </resources>
+          NOOR_EOF
+          mkdir -p "$(dirname "$P/app/src/main/res/values/themes.xml")"
+          cat > "$P/app/src/main/res/values/themes.xml" <<'NOOR_EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <style name="Theme.Noor" parent="Theme.AppCompat.NoActionBar">
+                  <item name="android:windowBackground">@color/noor_bg</item>
+                  <item name="android:statusBarColor">@color/noor_bg</item>
+                  <item name="android:navigationBarColor">@color/noor_bg</item>
+                  <item name="android:windowLightStatusBar">false</item>
+              </style>
+          </resources>
+          NOOR_EOF
+          mkdir -p "$(dirname "$P/app/src/main/res/drawable/ic_launcher_foreground.xml")"
+          cat > "$P/app/src/main/res/drawable/ic_launcher_foreground.xml" <<'NOOR_EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp" android:height="108dp"
+              android:viewportWidth="108" android:viewportHeight="108">
+              <!-- عدسة: حلقة خارجية + قلب مضيء -->
+              <path android:fillColor="#FFC861" android:fillType="evenOdd"
+                  android:pathData="M54,54m-26,0a26,26 0,1 1,52 0a26,26 0,1 1,-52 0M54,54m-19,0a19,19 0,1 0,38 0a19,19 0,1 0,-38 0" />
+              <path android:fillColor="#FFC861" android:fillAlpha="0.85"
+                  android:pathData="M54,54m-9,0a9,9 0,1 1,18 0a9,9 0,1 1,-18 0" />
+          </vector>
+          NOOR_EOF
+          mkdir -p "$(dirname "$P/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml")"
+          cat > "$P/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml" <<'NOOR_EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/noor_bg" />
+              <foreground android:drawable="@drawable/ic_launcher_foreground" />
+          </adaptive-icon>
+          NOOR_EOF
+          echo "--- generated files ---"
+          find "$P" -type f | sort
+
+      - name: Create signing key
+        run: |
+          keytool -genkeypair -keystore "$RUNNER_TEMP/noor.jks" -alias noor \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass noor-ci-pass -keypass noor-ci-pass \
+            -dname "CN=Noor, O=Noor, C=SA"
+          echo "NOOR_KS_PATH=$RUNNER_TEMP/noor.jks" >> "$GITHUB_ENV"
+          echo "NOOR_KS_PASS=noor-ci-pass" >> "$GITHUB_ENV"
+          echo "NOOR_KS_ALIAS=noor" >> "$GITHUB_ENV"
+
+      # يبني النسخة الرسمية الموقّعة؛ وإن تعذّر التوقيع لأي سبب يبني نسخة debug القابلة للتثبيت أيضاً
+      - name: Build APK
+        working-directory: _noor_android
+        run: |
+          gradle --no-daemon assembleRelease || {
+            echo "::warning::تعذّر بناء Release، سنبني Debug"
+            gradle --no-daemon assembleDebug
+          }
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: noor-camera-apk
+          path: _noor_android/app/build/outputs/apk/*/*.apk
+          if-no-files-found: error
