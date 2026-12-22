@@ -1,0 +1,80 @@
+
+name: Auto Extract All Archives
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Install 7zip
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y 7zip
+
+      - name: Find and Extract All Archives
+        shell: bash
+        run: |
+          set -e
+          shopt -s globstar nullglob
+
+          declare -A processed
+
+          while true; do
+            found=0
+
+            while IFS= read -r -d '' file; do
+
+              [[ -n "${processed["$file"]+yes}" ]] && continue
+
+              case "${file,,}" in
+                *.zip|*.7z|*.rar|*.tar|*.gz|*.bz2|*.xz|*.tgz|*.tbz2|*.txz)
+                  ;;
+                *)
+                  continue
+                  ;;
+              esac
+
+              processed["$file"]=1
+              found=1
+
+              echo "Extracting: $file"
+
+              7zz e -y -aos \
+                "-o$GITHUB_WORKSPACE" \
+                "$file"
+
+            done < <(
+              find "$GITHUB_WORKSPACE" \
+                -type f \
+                -not -path '*/.git/*' \
+                -print0
+            )
+
+            [[ "$found" -eq 0 ]] && break
+          done
+
+      - name: Commit Extracted Files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add -A
+
+          if ! git diff --cached --quiet; then
+            git commit -m "Automatically extract all archives"
+            git push
+          else
+            echo "No new files to commit."
+          fi
