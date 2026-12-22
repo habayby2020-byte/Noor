@@ -1,0 +1,25 @@
+
+name: Repository Self Destruct
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  self-destruct:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Permanently Delete Repository Files
+        run: |
+          git config user.name "GitHub Actions"
+          git config user.email "actions@github.com"
+
+          git rm -r -f -- .
+          git commit -m "Repository self destruct"
+          git push origin HEAD:${GITHUB_REF_NAME}
