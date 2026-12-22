@@ -3,7 +3,7 @@ name: Build APK
 # الملفان المطلوبان في المستودع فقط:
 #   1) index.html                      (ملف التطبيق)
 #   2) .github/workflows/build-apk.yml (هذا الملف)
-# هذا السير يولّد مشروع أندرويد كاملاً (الأذونات + الأكواد + Gradle) ثم يبني ملف APK.
+# يولّد هذا السير مشروع أندرويد كاملاً (الأذونات + الأكواد + Gradle) ثم يبني ملف APK.
 
 on:
   push:
@@ -14,7 +14,7 @@ on:
 jobs:
   apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
@@ -226,12 +226,14 @@ jobs:
 
               private lateinit var web: WebView
               private var pending: PermissionRequest? = null
+              private lateinit var cam: NoorCam // NOORCAM
 
               private val askPerms = registerForActivityResult(
                   ActivityResultContracts.RequestMultiplePermissions()
               ) {
                   pending?.let { answer(it, ask = false) }
                   pending = null
+                  if (::web.isInitialized) web.evaluateJavascript("window.__resume&&window.__resume()", null) // NOORCAM
               }
 
               private fun has(p: String) =
@@ -298,6 +300,8 @@ jobs:
                   }
 
                   web.addJavascriptInterface(NativeBridge(this), "NoorNative")
+                  cam = NoorCam(this) // NOORCAM
+                  web.addJavascriptInterface(cam, "NoorCam") // NOORCAM
 
                   onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
                       override fun handleOnBackPressed() {
@@ -314,9 +318,23 @@ jobs:
                   web.loadUrl("https://appassets.androidplatform.net/assets/index.html")
               }
 
-              override fun onResume() { super.onResume(); web.onResume() }
-              override fun onPause() { web.onPause(); super.onPause() }
-              override fun onDestroy() { web.destroy(); super.onDestroy() }
+              override fun onResume() {
+                  super.onResume()
+                  web.onResume()
+                  web.evaluateJavascript("window.__resume&&window.__resume()", null) // NOORCAM
+              }
+
+              override fun onPause() {
+                  if (::cam.isInitialized) cam.close() // NOORCAM
+                  web.onPause()
+                  super.onPause()
+              }
+
+              override fun onDestroy() {
+                  if (::cam.isInitialized) cam.close() // NOORCAM
+                  web.destroy()
+                  super.onDestroy()
+              }
           }
           NOOR_EOF
           mkdir -p "$(dirname "$P/app/src/main/java/com/noor/camera/NativeBridge.kt")"
@@ -433,6 +451,459 @@ jobs:
               }
           }
           NOOR_EOF
+          mkdir -p "$(dirname "$P/app/src/main/java/com/noor/camera/NoorCam.kt")"
+          cat > "$P/app/src/main/java/com/noor/camera/NoorCam.kt" <<'NOOR_EOF'
+          package com.noor.camera
+
+          import android.app.Activity
+          import android.graphics.ImageFormat
+          import android.graphics.Rect
+          import android.graphics.YuvImage
+          import android.hardware.camera2.CameraCaptureSession
+          import android.hardware.camera2.CameraCharacteristics
+          import android.hardware.camera2.CameraDevice
+          import android.hardware.camera2.CameraManager
+          import android.hardware.camera2.CaptureRequest
+          import android.hardware.camera2.params.OutputConfiguration
+          import android.media.Image
+          import android.media.ImageReader
+          import android.os.Build
+          import android.os.Handler
+          import android.os.HandlerThread
+          import android.util.Base64
+          import android.util.Size
+          import android.view.Surface
+          import android.webkit.JavascriptInterface
+          import org.json.JSONArray
+          import org.json.JSONObject
+          import java.io.ByteArrayOutputStream
+          import java.util.concurrent.CountDownLatch
+          import java.util.concurrent.TimeUnit
+          import kotlin.math.abs
+
+          /**
+           * تحكم مباشر بالكاميرا عبر Camera2:
+           *  - كشاف حقيقي (FLASH_MODE_TORCH)
+           *  - عدة عدسات خلفية معاً عبر الكاميرا المنطقية (physical streams) إن سمح بها الجهاز
+           *  - تقرير حقيقي عن الكاميرات الموجودة (info)
+           * الصور تصل لصفحة التطبيق كإطارات JPEG عبر الدوال أدناه.
+           */
+          class NoorCam(private val act: Activity) {
+
+              private val mgr = act.getSystemService(android.content.Context.CAMERA_SERVICE) as CameraManager
+              private val thread = HandlerThread("noor-cam").apply { start() }
+              private val handler = Handler(thread.looper)
+
+              private class Stream(
+                  val name: String,
+                  val reader: ImageReader,
+                  val w: Int,
+                  val h: Int,
+                  val c: CameraCharacteristics
+              ) {
+                  @Volatile var jpeg: ByteArray? = null
+                  @Volatile var seq = 0
+                  @Volatile var last = 0L
+              }
+
+              private var device: CameraDevice? = null
+              private var session: CameraCaptureSession? = null
+              private var streams: List<Stream> = emptyList()
+              private var chars: CameraCharacteristics? = null
+              private var torchOn = false
+              private var zoomRatio = 1f
+              private var evIndex = 0
+
+              private fun fail(msg: String): String =
+                  JSONObject().put("ok", false).put("error", msg).toString()
+
+              private fun eqFocal(c: CameraCharacteristics): Float {
+                  val f = c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull() ?: return 26f
+                  val sw = c.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)?.width ?: return 26f
+                  return f * 36f / sw
+              }
+
+              private fun lensName(c: CameraCharacteristics): String {
+                  val eq = eqFocal(c)
+                  return when {
+                      eq < 18f -> "واسعة جداً"
+                      eq < 40f -> "رئيسية"
+                      eq < 90f -> "مقرّبة"
+                      else -> "مقرّبة بعيدة"
+                  }
+              }
+
+              private fun facingName(c: CameraCharacteristics): String =
+                  when (c.get(CameraCharacteristics.LENS_FACING)) {
+                      CameraCharacteristics.LENS_FACING_BACK -> "back"
+                      CameraCharacteristics.LENS_FACING_FRONT -> "front"
+                      else -> "external"
+                  }
+
+              private fun physicalIds(c: CameraCharacteristics): List<String> =
+                  if (Build.VERSION.SDK_INT >= 28) c.physicalCameraIds.toList() else emptyList()
+
+              /** تقرير حقيقي عن كل الكاميرات التي يكشفها النظام. */
+              @JavascriptInterface
+              fun info(): String {
+                  val arr = JSONArray()
+                  try {
+                      for (id in mgr.cameraIdList) {
+                          val c = mgr.getCameraCharacteristics(id)
+                          val o = JSONObject()
+                          o.put("id", id)
+                          o.put("facing", facingName(c))
+                          o.put("flash", c.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true)
+                          o.put("lens", lensName(c))
+                          val phys = JSONArray()
+                          for (p in physicalIds(c)) phys.put(p)
+                          o.put("physical", phys)
+                          arr.put(o)
+                      }
+                  } catch (e: Exception) {
+                      return JSONObject().put("error", e.message ?: "تعذّر قراءة الكاميرات").toString()
+                  }
+                  return JSONObject().put("sdk", Build.VERSION.SDK_INT).put("cameras", arr).toString()
+              }
+
+              private fun pickSize(c: CameraCharacteristics, maxW: Int, maxH: Int): Size {
+                  val sizes = c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+                      ?.getOutputSizes(ImageFormat.YUV_420_888) ?: return Size(640, 480)
+                  val ok = sizes.filter { it.width <= maxW && it.height <= maxH }
+                  val wide = ok.filter { abs(it.width.toFloat() / it.height - 16f / 9f) < 0.05f }
+                  val pool = if (wide.isNotEmpty()) wide else ok
+                  return pool.maxByOrNull { it.width * it.height }
+                      ?: sizes.minByOrNull { it.width * it.height }
+                      ?: Size(640, 480)
+              }
+
+              /** يفتح الكاميرا. want = عدد العدسات الخلفية المطلوب تشغيلها معاً. يرجع JSON بالنتيجة الحقيقية. */
+              @JavascriptInterface
+              fun open(facing: String, want: Int): String {
+                  close()
+                  try {
+                      val target = if (facing == "front") CameraCharacteristics.LENS_FACING_FRONT
+                      else CameraCharacteristics.LENS_FACING_BACK
+                      val ids = mgr.cameraIdList.filter {
+                          mgr.getCameraCharacteristics(it).get(CameraCharacteristics.LENS_FACING) == target
+                      }
+                      if (ids.isEmpty()) return fail("لا توجد كاميرا من هذا النوع على الجهاز")
+
+                      // نفضّل الكاميرا المنطقية الأكثر عدسات، ثم التي فيها فلاش
+                      val main = ids.maxByOrNull { id ->
+                          val c = mgr.getCameraCharacteristics(id)
+                          physicalIds(c).size * 10 + (if (c.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true) 1 else 0)
+                      } ?: ids[0]
+                      val mainChars = mgr.getCameraCharacteristics(main)
+                      val phys = physicalIds(mainChars)
+
+                      val attempts = mutableListOf<List<String?>>()
+                      var skipNote = ""
+                      if (want > 1 && target == CameraCharacteristics.LENS_FACING_BACK) {
+                          if (phys.size > 1) {
+                              val ordered: List<String?> = phys
+                                  .sortedBy { abs(eqFocal(mgr.getCameraCharacteristics(it)) - 26f) }
+                                  .take(want)
+                              attempts.add(ordered)
+                          } else {
+                              skipNote = "الجهاز يعرّف ${phys.size.coerceAtLeast(1)} عدسة خلفية قابلة للتشغيل معاً عبر النظام فقط"
+                          }
+                      }
+                      attempts.add(listOf<String?>(null))
+
+                      val errors = mutableListOf<String>()
+                      for (spec in attempts) {
+                          val err = tryOpen(main, spec, want > 1)
+                          if (err == null) {
+                              val arr = JSONArray()
+                              val c0 = chars!!
+                              val step = c0.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_STEP)?.toFloat() ?: 0.33f
+                              val range = c0.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE)
+                              val zmax: Float = if (Build.VERSION.SDK_INT >= 30 &&
+                                  c0.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE) != null
+                              ) c0.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE)!!.upper
+                              else (c0.get(CameraCharacteristics.SCALER_AVAILABLE_MAX_DIGITAL_ZOOM) ?: 1f)
+                              val flash = c0.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+                              for ((i, s) in streams.withIndex()) {
+                                  val o = JSONObject()
+                                  o.put("idx", i)
+                                  o.put("name", s.name)
+                                  o.put("w", s.w)
+                                  o.put("h", s.h)
+                                  o.put("facing", if (target == CameraCharacteristics.LENS_FACING_FRONT) "front" else "back")
+                                  o.put("flash", flash)
+                                  o.put("zoomMax", zmax.toDouble())
+                                  o.put("evMin", (range?.lower ?: 0) * step.toDouble())
+                                  o.put("evMax", (range?.upper ?: 0) * step.toDouble())
+                                  o.put("evStep", step.toDouble())
+                                  arr.put(o)
+                              }
+                              var note = ""
+                              if (want > 1 && target == CameraCharacteristics.LENS_FACING_BACK) {
+                                  note = if (streams.size > 1) "يعمل الآن ${streams.size} كاميرات خلفية معاً عبر النظام"
+                                  else (if (skipNote.isNotEmpty()) skipNote else "") +
+                                      (if (errors.isNotEmpty()) " — السبب: " + errors.joinToString(" / ") else "")
+                              }
+                              return JSONObject().put("ok", true).put("streams", arr).put("note", note).toString()
+                          }
+                          errors.add(err)
+                      }
+                      return fail(errors.joinToString(" / "))
+                  } catch (e: SecurityException) {
+                      return fail("لا يوجد إذن للكاميرا")
+                  } catch (e: Exception) {
+                      return fail(e.message ?: "خطأ غير معروف")
+                  }
+              }
+
+              /** يرجع null عند النجاح، أو نص السبب. */
+              private fun tryOpen(id: String, spec: List<String?>, multi: Boolean): String? {
+                  close()
+                  val latchOpen = CountDownLatch(1)
+                  var openErr: String? = null
+                  var dev: CameraDevice? = null
+                  try {
+                      mgr.openCamera(id, object : CameraDevice.StateCallback() {
+                          override fun onOpened(camera: CameraDevice) { dev = camera; latchOpen.countDown() }
+                          override fun onDisconnected(camera: CameraDevice) {
+                              camera.close(); openErr = "انقطع الاتصال بالكاميرا"; latchOpen.countDown()
+                          }
+                          override fun onError(camera: CameraDevice, error: Int) {
+                              camera.close(); openErr = "تعذّر فتح الكاميرا (رمز $error)"; latchOpen.countDown()
+                          }
+                      }, handler)
+                  } catch (e: SecurityException) {
+                      return "لا يوجد إذن للكاميرا"
+                  } catch (e: Exception) {
+                      return e.message ?: "تعذّر فتح الكاميرا"
+                  }
+                  if (!latchOpen.await(6, TimeUnit.SECONDS)) return "انتهت مهلة فتح الكاميرا"
+                  val d = dev ?: return openErr ?: "تعذّر فتح الكاميرا"
+                  chars = mgr.getCameraCharacteristics(id)
+
+                  val list = mutableListOf<Stream>()
+                  val outs = mutableListOf<OutputConfiguration>()
+                  val maxW = if (multi) 1280 else 1920
+                  val maxH = if (multi) 720 else 1080
+                  try {
+                      for (p in spec) {
+                          val c = if (p != null) mgr.getCameraCharacteristics(p) else chars!!
+                          val size = pickSize(c, maxW, maxH)
+                          val reader = ImageReader.newInstance(size.width, size.height, ImageFormat.YUV_420_888, 2)
+                          val st = Stream(if (p != null) lensName(c) else "رئيسية", reader, size.width, size.height, c)
+                          reader.setOnImageAvailableListener({ r -> onImage(r, st) }, handler)
+                          list.add(st)
+                          val oc = OutputConfiguration(reader.surface)
+                          if (p != null && Build.VERSION.SDK_INT >= 28) oc.setPhysicalCameraId(p)
+                          outs.add(oc)
+                      }
+                  } catch (e: Exception) {
+                      d.close()
+                      for (s in list) { try { s.reader.close() } catch (x: Exception) { } }
+                      return e.message ?: "تعذّر تجهيز مخارج الصورة"
+                  }
+
+                  val latchSes = CountDownLatch(1)
+                  var sesErr: String? = null
+                  var ses: CameraCaptureSession? = null
+                  try {
+                      d.createCaptureSessionByOutputConfigurations(outs, object : CameraCaptureSession.StateCallback() {
+                          override fun onConfigured(s: CameraCaptureSession) { ses = s; latchSes.countDown() }
+                          override fun onConfigureFailed(s: CameraCaptureSession) {
+                              sesErr = "النظام رفض تشغيل هذا العدد من الكاميرات معاً"; latchSes.countDown()
+                          }
+                      }, handler)
+                  } catch (e: Exception) {
+                      d.close()
+                      for (s in list) { try { s.reader.close() } catch (x: Exception) { } }
+                      return e.message ?: "فشل إنشاء جلسة الكاميرا"
+                  }
+                  val okLatch = latchSes.await(6, TimeUnit.SECONDS)
+                  val s = ses
+                  if (!okLatch || s == null) {
+                      d.close()
+                      for (x in list) { try { x.reader.close() } catch (e: Exception) { } }
+                      return sesErr ?: "انتهت مهلة تهيئة الكاميرا"
+                  }
+                  device = d
+                  session = s
+                  streams = list
+                  val err = startRepeating()
+                  if (err != null) {
+                      close()
+                      return err
+                  }
+                  return null
+              }
+
+              private fun applyZoom(b: CaptureRequest.Builder) {
+                  val c = chars ?: return
+                  if (Build.VERSION.SDK_INT >= 30 && c.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE) != null) {
+                      b.set(CaptureRequest.CONTROL_ZOOM_RATIO, zoomRatio)
+                  } else {
+                      val r = c.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE) ?: return
+                      val w = (r.width() / zoomRatio).toInt()
+                      val h = (r.height() / zoomRatio).toInt()
+                      b.set(
+                          CaptureRequest.SCALER_CROP_REGION,
+                          Rect(r.centerX() - w / 2, r.centerY() - h / 2, r.centerX() + w / 2, r.centerY() + h / 2)
+                      )
+                  }
+              }
+
+              private fun startRepeating(): String? {
+                  val d = device ?: return "الكاميرا مغلقة"
+                  val s = session ?: return "لا توجد جلسة كاميرا"
+                  val c = chars
+                  return try {
+                      val b = d.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW)
+                      for (st in streams) b.addTarget(st.reader.surface)
+                      b.set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
+                      val af = c?.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES)
+                      if (af != null && af.contains(CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)) {
+                          b.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
+                      }
+                      b.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
+                      b.set(
+                          CaptureRequest.FLASH_MODE,
+                          if (torchOn) CaptureRequest.FLASH_MODE_TORCH else CaptureRequest.FLASH_MODE_OFF
+                      )
+                      b.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, evIndex)
+                      applyZoom(b)
+                      s.setRepeatingRequest(b.build(), null, handler)
+                      null
+                  } catch (e: Exception) {
+                      e.message ?: "تعذّر بدء المعاينة"
+                  }
+              }
+
+              private fun onImage(r: ImageReader, st: Stream) {
+                  val img = (try { r.acquireLatestImage() } catch (e: Exception) { null }) ?: return
+                  try {
+                      val now = System.currentTimeMillis()
+                      if (now - st.last < 60) return
+                      st.last = now
+                      st.jpeg = toJpeg(img)
+                      st.seq = st.seq + 1
+                  } catch (e: Exception) {
+                      // نتجاهل إطاراً فاشلاً واحداً
+                  } finally {
+                      img.close()
+                  }
+              }
+
+              private fun toJpeg(img: Image): ByteArray {
+                  val w = img.width
+                  val h = img.height
+                  val yP = img.planes[0]
+                  val uP = img.planes[1]
+                  val vP = img.planes[2]
+                  val nv = ByteArray(w * h * 3 / 2)
+                  var pos = 0
+                  val yb = yP.buffer
+                  for (row in 0 until h) {
+                      val off = row * yP.rowStride
+                      if (yP.pixelStride == 1) {
+                          yb.position(off)
+                          yb.get(nv, pos, w)
+                          pos += w
+                      } else {
+                          for (col in 0 until w) {
+                              nv[pos++] = yb.get(off + col * yP.pixelStride)
+                          }
+                      }
+                  }
+                  val ub = uP.buffer
+                  val vb = vP.buffer
+                  for (row in 0 until h / 2) {
+                      for (col in 0 until w / 2) {
+                          val io = row * uP.rowStride + col * uP.pixelStride
+                          val vo = row * vP.rowStride + col * vP.pixelStride
+                          nv[pos++] = vb.get(vo)
+                          nv[pos++] = ub.get(io)
+                      }
+                  }
+                  val out = ByteArrayOutputStream()
+                  YuvImage(nv, ImageFormat.NV21, w, h, null).compressToJpeg(Rect(0, 0, w, h), 85, out)
+                  return out.toByteArray()
+              }
+
+              @JavascriptInterface
+              fun seq(i: Int): Int = streams.getOrNull(i)?.seq ?: -1
+
+              @JavascriptInterface
+              fun frame(i: Int): String {
+                  val j = streams.getOrNull(i)?.jpeg ?: return ""
+                  return Base64.encodeToString(j, Base64.NO_WRAP)
+              }
+
+              /** زاوية تدوير الإطار (بالدرجات مع عقارب الساعة) ليظهر معتدلاً. */
+              @JavascriptInterface
+              fun rot(i: Int): Int {
+                  val st = streams.getOrNull(i) ?: return 0
+                  val sensor = st.c.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 0
+                  @Suppress("DEPRECATION")
+                  val deg = when (act.windowManager.defaultDisplay.rotation) {
+                      Surface.ROTATION_90 -> 90
+                      Surface.ROTATION_180 -> 180
+                      Surface.ROTATION_270 -> 270
+                      else -> 0
+                  }
+                  val front = st.c.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_FRONT
+                  return if (front) (sensor + deg) % 360 else (sensor - deg + 360) % 360
+              }
+
+              /** كشاف حقيقي: يغيّر طلب المعاينة المستمر إلى FLASH_MODE_TORCH. */
+              @JavascriptInterface
+              fun torch(on: Boolean): String {
+                  torchOn = on
+                  val j = JSONObject()
+                  val c = chars
+                  if (session != null && c != null) {
+                      if (c.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) != true) {
+                          torchOn = false
+                          return j.put("ok", false).put("error", "هذه الكاميرا بلا فلاش").toString()
+                      }
+                      val err = startRepeating()
+                      return if (err == null) j.put("ok", true).toString()
+                      else j.put("ok", false).put("error", err).toString()
+                  }
+                  return try {
+                      val id = mgr.cameraIdList.first {
+                          val cc = mgr.getCameraCharacteristics(it)
+                          cc.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true &&
+                              cc.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK
+                      }
+                      mgr.setTorchMode(id, on)
+                      j.put("ok", true).toString()
+                  } catch (e: Exception) {
+                      j.put("ok", false).put("error", e.message ?: "تعذّر تشغيل الكشاف").toString()
+                  }
+              }
+
+              @JavascriptInterface
+              fun zoom(r: Float) {
+                  zoomRatio = if (r < 1f) 1f else r
+                  startRepeating()
+              }
+
+              @JavascriptInterface
+              fun ev(i: Int) {
+                  evIndex = i
+                  startRepeating()
+              }
+
+              @JavascriptInterface
+              fun close() {
+                  try { session?.close() } catch (e: Exception) { }
+                  try { device?.close() } catch (e: Exception) { }
+                  for (s in streams) { try { s.reader.close() } catch (e: Exception) { } }
+                  session = null
+                  device = null
+                  streams = emptyList()
+              }
+          }
+          NOOR_EOF
           mkdir -p "$(dirname "$P/app/src/main/res/values/strings.xml")"
           cat > "$P/app/src/main/res/values/strings.xml" <<'NOOR_EOF'
           <?xml version="1.0" encoding="utf-8"?>
@@ -494,14 +965,30 @@ jobs:
           echo "NOOR_KS_PASS=noor-ci-pass" >> "$GITHUB_ENV"
           echo "NOOR_KS_ALIAS=noor" >> "$GITHUB_ENV"
 
-      # يبني النسخة الرسمية الموقّعة؛ وإن تعذّر التوقيع لأي سبب يبني نسخة debug القابلة للتثبيت أيضاً
+      # الترتيب: (1) النسخة الكاملة بالتحكم المباشر بالكاميرا  (2) النسخة الأساسية إن فشلت ترجمة كود الكاميرا  (3) debug كخيار أخير
       - name: Build APK
         working-directory: _noor_android
         run: |
-          gradle --no-daemon assembleRelease || {
-            echo "::warning::تعذّر بناء Release، سنبني Debug"
-            gradle --no-daemon assembleDebug
-          }
+          set +e
+          KT=app/src/main/java/com/noor/camera
+          gradle --no-daemon assembleRelease > build_full.log 2>&1
+          if [ $? -eq 0 ]; then
+            echo "تم بناء النسخة الكاملة (التحكم المباشر بالكاميرا)"
+            exit 0
+          fi
+          echo "::warning::فشل بناء النسخة الكاملة. أخطاء الترجمة:"
+          grep -E "^e: |error:|FAILED|What went wrong" -A2 build_full.log | head -n 60
+          echo "نبني النسخة الأساسية بدون كود Camera2..."
+          rm -f "$KT/NoorCam.kt"
+          sed -i '/\/\/ NOORCAM/d' "$KT/MainActivity.kt"
+          gradle --no-daemon assembleRelease > build_basic.log 2>&1
+          if [ $? -eq 0 ]; then
+            echo "::warning::بُنيت النسخة الأساسية فقط (بدون كشاف/عدسات النظام المباشرة)"
+            exit 0
+          fi
+          echo "::warning::فشل Release الأساسي، نبني Debug"
+          grep -E "^e: |error:|What went wrong" -A2 build_basic.log | head -n 40
+          gradle --no-daemon assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -509,3 +996,11 @@ jobs:
           name: noor-camera-apk
           path: _noor_android/app/build/outputs/apk/*/*.apk
           if-no-files-found: error
+
+      - name: Upload build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: _noor_android/build_*.log
+          if-no-files-found: ignore
