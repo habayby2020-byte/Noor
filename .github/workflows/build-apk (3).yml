@@ -1,0 +1,44 @@
+name: Build APK
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+
+      # لا يحتاج أي أسرار: يُنشأ مفتاح توقيع مؤقت أثناء البناء ليكون الـ APK قابلاً للتثبيت مباشرة
+      - name: Create signing key
+        run: |
+          keytool -genkeypair -v -keystore "$RUNNER_TEMP/noor.jks" -alias noor \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass noor-ci-pass -keypass noor-ci-pass \
+            -dname "CN=Noor, O=Noor, C=SA"
+          echo "NOOR_KS_PATH=$RUNNER_TEMP/noor.jks" >> "$GITHUB_ENV"
+          echo "NOOR_KS_PASS=noor-ci-pass" >> "$GITHUB_ENV"
+          echo "NOOR_KS_ALIAS=noor" >> "$GITHUB_ENV"
+
+      - name: Build release APK
+        run: gradle --no-daemon assembleRelease
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: noor-camera-apk
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
