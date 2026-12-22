@@ -1,0 +1,756 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>نور — الكاميرا الذكية</title>
+<meta name="theme-color" content="#0b0c10">
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0b0c10;--pn:rgba(16,18,24,.82);--ac:#ffc861;--tx:#f3efe6;--mu:#9a968c;--ln:rgba(255,255,255,.14);--rd:#ff5a4d}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:500 14px/1.45 Tajawal,system-ui,"Segoe UI",sans-serif;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+#stage{position:fixed;inset:0;overflow:hidden;background:#000}
+#stage{--tw:min(26vw,130px)}
+.tile{position:absolute;inset:0;overflow:hidden;background:#000}
+.tile video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform-origin:center}
+.tile .lab{position:absolute;bottom:6px;inset-inline:0;text-align:center;font-size:11px;color:#fff;text-shadow:0 1px 4px #000;pointer-events:none}
+#stage.strip .tile.sec{inset:auto;top:calc(72px + env(safe-area-inset-top) + var(--i)*(var(--tw)*1.333 + 8px));left:10px;width:var(--tw);height:calc(var(--tw)*1.333);border-radius:12px;border:2px solid var(--ac);z-index:3;cursor:pointer}
+#stage.grid{display:grid;grid-template-columns:repeat(2,1fr);grid-auto-rows:1fr;gap:2px}
+#stage.grid .tile{position:relative;inset:auto;cursor:pointer}
+#grid{position:fixed;inset:0;pointer-events:none;z-index:2;display:none;background:linear-gradient(90deg,transparent 33.2%,rgba(255,255,255,.28) 33.3%,transparent 33.5%,transparent 66.5%,rgba(255,255,255,.28) 66.6%,transparent 66.8%),linear-gradient(transparent 33.2%,rgba(255,255,255,.28) 33.3%,transparent 33.5%,transparent 66.5%,rgba(255,255,255,.28) 66.6%,transparent 66.8%)}
+#slight{position:fixed;inset:0;border:9vmin solid #fff4d6;pointer-events:none;z-index:2;display:none}
+.top{position:fixed;top:0;inset-inline:0;z-index:5;display:flex;align-items:center;justify-content:space-between;padding:calc(10px + env(safe-area-inset-top)) 12px 24px;background:linear-gradient(rgba(0,0,0,.7),transparent)}
+.brand{font-weight:800;font-size:20px;letter-spacing:.5px}.brand i{font-style:normal;color:var(--ac)}
+.ib{width:44px;height:44px;border-radius:50%;background:var(--pn);border:1px solid var(--ln);font-size:19px;display:grid;place-items:center}
+.ib.on{background:var(--ac);color:#1a1405;border-color:var(--ac)}
+.tools{display:flex;gap:8px}
+.bot{position:fixed;bottom:0;inset-inline:0;z-index:5;padding:40px 12px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(transparent,rgba(0,0,0,.88) 38%);display:flex;flex-direction:column;gap:10px}
+.row{display:flex;gap:6px;align-items:center;overflow-x:auto;scrollbar-width:none}.row::-webkit-scrollbar{display:none}
+.chip{flex:none;padding:7px 13px;border-radius:99px;background:var(--pn);border:1px solid var(--ln);white-space:nowrap}
+.chip.on{background:var(--ac);color:#1a1405;border-color:var(--ac);font-weight:700}
+.lbl{color:var(--mu);font-size:12px;flex:none}
+#modes{justify-content:center}#modes .chip{background:none;border-color:transparent;color:var(--mu)}#modes .chip.on{background:none;color:var(--ac);border-color:var(--ac)}
+input[type=range]{flex:1;accent-color:var(--ac);min-width:0}
+input[type=number],select{background:var(--pn);color:var(--tx);border:1px solid var(--ln);border-radius:10px;padding:6px 8px;font:inherit;width:70px}
+select{width:auto}
+.zv{min-width:48px;text-align:center;color:var(--ac);font-weight:700}
+.sh{display:flex;justify-content:space-around;align-items:center}
+#shutter{width:76px;height:76px;border-radius:50%;border:4px solid var(--tx);display:grid;place-items:center}
+#shutter b{width:58px;height:58px;border-radius:50%;background:var(--ac);transition:.2s}
+#shutter.vid b{background:var(--rd)}#shutter.rec b{border-radius:12px;width:32px;height:32px}
+#gth{width:52px;height:52px;border-radius:12px;border:2px solid var(--ln);background:var(--pn) center/cover;overflow:hidden;font-size:20px}
+.panel{background:var(--pn);border:1px solid var(--ln);border-radius:16px;padding:10px 12px;backdrop-filter:blur(8px)}
+#pro{display:none;max-height:26vh;overflow:auto}#pro label{display:flex;gap:8px;align-items:center;margin:4px 0}#pro span{width:90px;flex:none;font-size:12px;color:var(--mu)}
+#vidrow{display:none;align-items:center;justify-content:center;gap:10px}
+#toast{position:fixed;top:calc(80px + env(safe-area-inset-top));inset-inline:16px;margin:auto;max-width:420px;z-index:30;background:#1c1f27;border:1px solid var(--ac);padding:10px 14px;border-radius:12px;text-align:center;display:none}
+#big{position:fixed;inset:0;display:none;place-items:center;font-size:120px;font-weight:800;color:var(--ac);z-index:20;text-shadow:0 4px 30px #000;pointer-events:none}
+#prog{position:fixed;inset:0;z-index:15;background:rgba(5,6,9,.9);display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:20px;text-align:center}
+#ring{--p:0deg;width:170px;height:170px;border-radius:50%;background:conic-gradient(var(--ac) var(--p),rgba(255,255,255,.1) 0);display:grid;place-items:center}
+#ring div{width:146px;height:146px;border-radius:50%;background:#0b0c10;display:grid;place-items:center;font-size:32px;font-weight:800}
+#plog{width:100%;max-width:360px;text-align:start;color:var(--mu);font-size:13px;max-height:24vh;overflow:auto}#plog div:last-child{color:var(--ac)}
+.btn{padding:10px 20px;border-radius:12px;border:1px solid var(--ln);background:var(--pn)}.btn.pr{background:var(--ac);color:#1a1405;font-weight:700;border-color:var(--ac)}
+#gal,#ed,#vp{position:fixed;inset:0;z-index:12;background:var(--bg);display:none;flex-direction:column}
+.hd{display:flex;justify-content:space-between;align-items:center;padding:calc(10px + env(safe-area-inset-top)) 12px 10px;gap:8px}
+#gg{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:4px;overflow:auto;align-content:start}
+#gg canvas,#gg video{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;background:#000}
+#edv{flex:1;display:grid;place-items:center;min-height:0;padding:6px}#edv canvas{max-width:100%;max-height:100%;border-radius:8px}
+#edc{padding:8px 12px calc(12px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:6px;max-height:42vh;overflow:auto}
+#edc label{display:flex;gap:8px;align-items:center}#edc label span{width:60px;font-size:12px;color:var(--mu)}
+#vp video{flex:1;min-height:0;width:100%;background:#000}
+#nocam{position:fixed;inset:0;display:none;place-items:center;text-align:center;padding:30px;z-index:4;gap:12px;align-content:center}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+#zrow,#zch,#drow,#erow,#bDual,#bDelay,#bGrid{display:none!important}
+#mini{justify-content:center;gap:8px}
+#set,#v3{position:fixed;inset:0;z-index:14;background:var(--bg);display:none;flex-direction:column}
+#setb{overflow:auto;padding:0 14px calc(24px + env(safe-area-inset-bottom))}
+.sec h3{margin:18px 0 6px;color:var(--ac);font-size:13px;letter-spacing:.4px}
+.srow{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--ln)}
+.srow label{flex:1;font-size:14px}.srow .seg{display:flex;gap:4px}.srow .seg button{padding:6px 11px;border-radius:9px;background:var(--pn);border:1px solid var(--ln)}.srow .seg button.on{background:var(--ac);color:#1a1405;border-color:var(--ac);font-weight:700}
+.srow input[type=range]{max-width:46%}.srow output{min-width:34px;text-align:center;color:var(--ac)}
+#v3c{flex:1;min-height:0;width:100%;object-fit:contain;touch-action:none;background:#000}
+.tile canvas.cam{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform-origin:center}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute"><filter id="sh" color-interpolation-filters="sRGB"><feConvolveMatrix order="3" kernelMatrix="0 -.5 0 -.5 3 -.5 0 -.5 0" preserveAlpha="true"/></filter></svg>
+<div id="stage"></div><div id="grid"></div><div id="slight"></div>
+<div id="nocam"><div style="font-size:44px">📷</div><div id="nct">الكاميرا غير متاحة</div><button class="btn pr" id="retry">تشغيل الكاميرا</button></div>
+
+<div class="top">
+  <div class="brand">نور<i>.</i></div>
+  <div class="tools">
+    <button class="ib" id="bSet" title="الإعدادات">⚙</button>
+    <button class="ib" id="bTorch" title="الكشاف">🔦</button>
+    <button class="ib" id="bDual" title="كل الكاميرات الخلفية معاً">⧉</button>
+    <button class="ib" id="bLay" title="شكل العرض" style="display:none">▣</button>
+    <button class="ib" id="bDelay" title="مؤقّت 3 ثوانٍ">⏱</button>
+    <button class="ib" id="bGrid" title="شبكة">▦</button>
+  </div>
+</div>
+
+<div class="bot">
+  <div class="panel" id="pro"></div>
+  <div class="row" id="zrow"><span class="lbl">زوم</span><input type="range" id="zoom" min="0" max="100" value="0" aria-label="الزوم"><span class="zv" id="zv">×1</span></div>
+  <div class="row" id="zch"></div>
+  <div class="row" id="drow"><span class="lbl">مدة التجميع</span><span id="dch" style="display:contents"></span><input type="number" id="dnum" min="1" value="5" aria-label="مدة مخصصة"><select id="dunit"><option value="1">ثانية</option><option value="60">دقيقة</option></select></div>
+  <div class="row" id="erow"><span class="lbl">تعريض الإطار</span><select id="fexp"><option value="0">تلقائي</option><option value="0.0333">1/30</option><option value="0.0667">1/15</option><option value="0.125">1/8</option><option value="0.25">1/4</option><option value="0.5">1/2</option><option value="1">1 ثانية</option></select><span class="lbl">أطول = ضوء أكثر لكل إطار (يلزم حامل)</span></div>
+  <div id="vidrow"><label><input type="checkbox" id="vEnh" checked> المحرك يحسّن الفيديو بعد التسجيل</label><span id="rt" class="zv"></span></div>
+  <div class="row" id="mini"><button class="chip" id="durChip">⏱ 5ث</button><button class="chip" id="zpill" style="display:none">×1</button></div>
+  <div class="sh"><button id="gth" aria-label="المعرض">🖼</button><button id="shutter" aria-label="التقاط"><b></b></button><button class="ib" id="flip" aria-label="قلب الكاميرا">🔄</button></div>
+  <div class="row" id="modes"></div>
+</div>
+
+<div id="set"><div class="hd"><b>الإعدادات</b><button class="btn pr" id="setx">تم</button></div><div id="setb"></div></div>
+<div id="v3"><div class="hd"><b>ثلاثي الأبعاد</b><span><button class="btn" id="v3e">تعديل</button> <button class="btn" id="v3a">نظارة 3D</button> <button class="btn" id="v3d">العمق</button> <button class="btn" id="v3x">إغلاق</button></span></div><canvas id="v3c"></canvas><div class="row" style="padding:10px 14px calc(12px + env(safe-area-inset-bottom));justify-content:center"><span class="lbl">اسحب الصورة أو حرّك الجهاز · قوة العمق</span><input type="range" id="v3r" min="10" max="100" value="60"></div></div>
+<div id="toast"></div><div id="big"></div>
+
+<div id="prog">
+  <div id="ring"><div id="pt">0</div></div>
+  <div><span id="pn">0 إطار</span> · <span id="ps">—</span></div>
+  <div id="plog" class="panel"></div>
+  <div style="display:flex;gap:10px"><button class="btn pr" id="pfin">إنهاء الآن</button><button class="btn" id="pcan">إلغاء</button><button class="btn pr" id="pdone" style="display:none">عرض النتيجة</button></div>
+</div>
+
+<div id="gal"><div class="hd"><b>المعرض</b><span><button class="btn" id="stb">اختبار المحرك</button> <button class="btn" id="gx">إغلاق</button></span></div><div id="gg"></div></div>
+<div id="vp"><div class="hd"><b id="vpt">فيديو</b><span><button class="btn pr" id="vps">حفظ</button> <button class="btn" id="vpx">إغلاق</button></span></div><video controls playsinline></video></div>
+<div id="ed">
+  <div class="hd"><button class="btn" id="edx">إغلاق</button><span><button class="btn" id="edr">⟳ تدوير</button> <button class="btn pr" id="eds">حفظ</button></span></div>
+  <div id="edv"></div>
+  <div id="edc"><div class="row" id="edp"></div><div id="eds2"></div></div>
+</div>
+
+<script>
+const $=s=>document.querySelector(s),sleep=ms=>new Promise(r=>setTimeout(r,ms)),mk=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
+const fmt=s=>{s=Math.max(0,Math.ceil(s));const h=s/3600|0,m=(s%3600)/60|0,x=s%60;return(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0')};
+const S={native:true,camCount:1,s3d:true,depthAmt:60,preset:'balanced',protect:60,lift:85,detail:50,sharp:22,cap:1920,autoEV:true,deconv:true,hq:true,grid:false,fexp:0,mode:'smart',dur:5,zoom:1,facing:'environment',multi:false,lay:'strip',torch:false,cams:[],delay:0,gal:[],busy:false,stop:false,cancel:false};
+const MODES={smart:['ذكي',5],night:['ليلي',20],trail:['أثر الضوء',30],video:['فيديو',0],pro:['احترافي',5]};
+let tt;const toast=m=>{const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(tt);tt=setTimeout(()=>t.style.display='none',3800)};
+const log=m=>{const d=document.createElement('div');d.textContent=m;$('#plog').append(d);$('#plog').scrollTop=1e9};
+const dl=(b,n)=>{
+  if(window.NoorNative&&NoorNative.begin){(async()=>{try{
+    if(!NoorNative.begin(n,b.type||'application/octet-stream'))throw 0;const C=786432;
+    for(let o=0;o<b.size;o+=C){const u=new Uint8Array(await b.slice(o,o+C).arrayBuffer());let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));NoorNative.chunk(btoa(s))}
+    NoorNative.end()}catch(e){try{NoorNative.abort()}catch(_){}toast('تعذّر الحفظ')}})();return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
+
+/* ---------- كاميرا النظام المباشرة (Camera2) داخل التطبيق ---------- */
+function nativeCam(idx,s){
+  const cv=document.createElement('canvas');cv.className='cam';cv.width=s.w;cv.height=s.h;
+  Object.defineProperty(cv,'videoWidth',{get:()=>cv.width});Object.defineProperty(cv,'videoHeight',{get:()=>cv.height});
+  const q=cv.getContext('2d');let last=-1,stopped=false,TORCH=false,ZOOM=1,EV=0;
+  const pull=()=>{if(stopped)return;try{const sq=NoorCam.seq(idx);if(sq!==last&&sq>=0){last=sq;const b=NoorCam.frame(idx);if(b){const rt=NoorCam.rot(idx),im=new Image();
+    im.onload=()=>{const w=im.width,h=im.height,sw=rt%180?h:w,sh=rt%180?w:h;if(cv.width!==sw||cv.height!==sh){cv.width=sw;cv.height=sh}q.save();q.translate(sw/2,sh/2);q.rotate(rt*Math.PI/180);q.drawImage(im,-w/2,-h/2);q.restore()};
+    im.src='data:image/jpeg;base64,'+b}}}catch(e){}setTimeout(pull,40)};pull();
+  const tr={kind:'video',readyState:'live',
+    getCapabilities:()=>({zoom:{min:1,max:Math.max(1,s.zoomMax),step:.1},torch:!!s.flash,exposureCompensation:{min:s.evMin,max:s.evMax,step:s.evStep}}),
+    getSettings:()=>({deviceId:'native'+idx,torch:TORCH,zoom:ZOOM,exposureCompensation:EV}),
+    applyConstraints:async c=>{const a=(c&&c.advanced&&c.advanced[0])||{};
+      if('zoom' in a){ZOOM=a.zoom;NoorCam.zoom(a.zoom)}
+      if('exposureCompensation' in a){EV=a.exposureCompensation;NoorCam.ev(Math.round(a.exposureCompensation/(s.evStep||1)))}
+      if('torch' in a)TORCH=!!a.torch},
+    stop(){stopped=true;tr.readyState='ended'}};
+  const st=cv.captureStream?cv.captureStream(24):{getTracks:()=>[]};
+  const g=st.getTracks.bind(st);st.getTracks=()=>[...g(),tr];
+  return{st,v:cv,f:s.facing==='front'?'user':'environment',tr,d:1,name:s.name,native:true}}
+async function startNative(){
+  let r;const want=S.facing==='user'?1:S.camCount;
+  try{r=JSON.parse(NoorCam.open(S.facing==='user'?'front':'back',want))}catch(e){return false}
+  if(!r.ok){toast('كاميرا النظام: '+r.error);return false}
+  S.cams=r.streams.map((s,i)=>nativeCam(i,s));$('#nocam').style.display='none';
+  if(S.mode==='video'){try{const a=await navigator.mediaDevices.getUserMedia({audio:true});S.cams[0].st.addTrack(a.getAudioTracks()[0])}catch(e){}}
+  mount();applyZoom();buildPro();if(S.torch)setTorch(true);if(r.note)toast(r.note);return true}
+function showCamInfo(){
+  $('#plog').innerHTML='';$('#prog').style.display='flex';$('#pfin').style.display='none';$('#pcan').style.display='none';$('#ring').style.setProperty('--p','360deg');$('#pt').textContent='📷';$('#pn').textContent='الكاميرات الحقيقية على جهازك';$('#ps').textContent='';
+  if(!window.NoorCam){log('هذه المعلومات تظهر داخل تطبيق أندرويد فقط.')}
+  else{let i;try{i=JSON.parse(NoorCam.info())}catch(e){i={error:'تعذّر القراءة'}}
+    if(i.error)log('خطأ: '+i.error);else{log('إصدار أندرويد (API): '+i.sdk);
+      i.cameras.forEach(c=>log('#'+c.id+' · '+(c.facing==='back'?'خلفية':c.facing==='front'?'أمامية':'خارجية')+' · '+c.lens+' · فلاش: '+(c.flash?'نعم':'لا')+(c.physical.length?' · عدسات داخلها: '+c.physical.join(','):'')));
+      const bk=i.cameras.filter(c=>c.facing==='back');const multi=i.cameras.some(c=>c.physical.length>1);
+      log('عدد الكاميرات الخلفية المعرَّفة: '+bk.length);log(multi?'الجهاز يوفّر كاميرا منطقية متعددة العدسات: تشغيل أكثر من عدسة معاً ممكن (يقبله النظام عند الفتح الفعلي).':'الجهاز لا يوفّر كاميرا منطقية متعددة العدسات: النظام لا يتيح عدة عدسات خلفية معاً.')}}
+  $('#pdone').textContent='إغلاق';$('#pdone').style.display='';$('#pdone').onclick=()=>$('#prog').style.display='none'}
+window.__resume=()=>{if(!S.busy)startCams()};
+window.__back=()=>{for(const id of ['v3','set','ed','vp','gal','prog']){const e=document.getElementById(id);if(e&&e.style.display&&e.style.display!=='none'){if(id!=='prog')e.style.display='none';return true}}return false};
+
+/* ---------- الكاميرات ---------- */
+function stopCams(){S.cams.forEach(c=>c.st.getTracks().forEach(t=>t.stop()));S.cams=[];if(window.NoorCam){try{NoorCam.close()}catch(e){}}$('#stage').innerHTML=''}
+function errMsg(e){const n=e&&e.name;
+  if(!window.isSecureContext)return 'تعذّر الوصول للكاميرا. تأكد من منح الإذن للتطبيق ثم اضغط تشغيل.';
+  if(n==='NotAllowedError'||n==='SecurityError')return 'إذن الكاميرا مرفوض. فعّله من إعدادات الجهاز ثم اضغط تشغيل.';
+  if(n==='NotFoundError'||n==='OverconstrainedError')return 'ما لقينا كاميرا بهذه المواصفات على الجهاز.';
+  if(n==='NotReadableError')return 'الكاميرا مستخدمة من تطبيق ثاني. أغلقه وجرّب مرة ثانية.';
+  return 'تعذّر تشغيل الكاميرا ('+(n||e)+')'}
+const lens=(l,i)=>/ultra/i.test(l)?'واسعة جداً':/tele/i.test(l)?'مقرّبة':/wide|main/i.test(l)?'رئيسية':'كاميرا '+(i+1);
+async function startCams(){
+  stopCams();$('#retry').textContent='تشغيل الكاميرا';
+  if(window.NoorCam&&S.native&&await startNative())return;
+  if(!navigator.mediaDevices?.getUserMedia){nocam(errMsg({}));return}
+  const aud=S.mode==='video';
+  const open=async(f,id,audio)=>{const vc={width:{ideal:1920},height:{ideal:1080}};if(id)vc.deviceId={exact:id};else vc.facingMode={ideal:f};
+    const st=await navigator.mediaDevices.getUserMedia({video:vc,audio:!!audio});
+    const v=document.createElement('video');v.srcObject=st;v.muted=true;v.playsInline=true;await v.play();return{st,v,f,tr:st.getVideoTracks()[0],d:1,name:'رئيسية'}};
+  let first;try{first=await open(S.facing,null,aud)}catch(e){nocam(errMsg(e));return}
+  S.cams=[first];$('#nocam').style.display='none';
+  if(S.multi&&S.facing==='user'){S.multi=false;$('#bDual').classList.remove('on')}
+  if(S.multi){
+    let devs=[];try{devs=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput')}catch(e){}
+    const fid=first.tr.getSettings().deviceId;
+    let back=devs.filter(d=>/back|rear|environment|خلف/i.test(d.label)&&!/front/i.test(d.label));
+    if(!back.length)back=devs.filter(d=>!/front|user|أمام/i.test(d.label));
+    first.name=lens(devs.find(d=>d.deviceId===fid)?.label||'',0);
+    for(const d of back.filter(d=>d.deviceId!==fid)){if(S.cams.length>=S.camCount)break;try{const c=await open('environment',d.deviceId,false);c.name=lens(d.label,S.cams.length);S.cams.push(c)}catch(e){}}
+    await sleep(600);
+    const dead=S.cams.filter(c=>c.tr.readyState!=='live');dead.forEach(c=>c.st.getTracks().forEach(t=>t.stop()));
+    S.cams=S.cams.filter(c=>c.tr.readyState==='live');
+    if(!S.cams.length){try{S.cams=[await open(S.facing,null,aud)]}catch(e){nocam(errMsg(e));return}}
+    if(S.cams.length>1)toast('شغّلنا '+S.cams.length+' كاميرات خلفية معاً. اضغط أي كاميرا صغيرة لتصير الرئيسية');
+    else toast('الجهاز سمح بكاميرا خلفية واحدة فقط في نفس الوقت.');
+  }
+  mount();applyZoom();buildPro();if(S.torch)setTorch(true);
+}
+function mount(){const st=$('#stage'),n=S.cams.length;st.innerHTML='';st.className=n>1?S.lay:'';
+  S.cams.forEach((c,i)=>{const t=document.createElement('div');t.className='tile'+(i&&S.lay==='strip'?' sec':'');t.style.setProperty('--i',i-1);t.append(c.v);
+    if(n>1){const l=document.createElement('div');l.className='lab';l.textContent=c.name;t.append(l);t.onclick=()=>{if(i){S.cams.unshift(S.cams.splice(i,1)[0]);mount();applyZoom();buildPro()}}}
+    st.append(t)});
+  $('#bLay').style.display=n>1?'':'none'}
+function nocam(t){$('#nct').textContent=t;$('#nocam').style.display='grid'}
+
+/* ---------- الزوم: عتادي ثم رقمي حتى ×40 ---------- */
+function applyZoom(){
+  S.cams.forEach(c=>{let hw=1;const cp=c.tr.getCapabilities?.()||{};
+    if(cp.zoom){hw=Math.min(Math.max(S.zoom,cp.zoom.min),cp.zoom.max);c.tr.applyConstraints({advanced:[{zoom:hw}]}).catch(()=>{})}
+    c.d=S.zoom/hw;c.v.style.transform=`scale(${c.d})${c.f==='user'?' scaleX(-1)':''}`});
+  $('#zv').textContent='×'+(S.zoom<10?S.zoom.toFixed(1):Math.round(S.zoom)).toString().replace('.0','');
+}
+const zp=$('#zpill');function updPill(){zp.style.display=S.zoom>1.05?'':'none';zp.textContent='×'+(S.zoom<10?S.zoom.toFixed(1):Math.round(S.zoom))}
+const _az=applyZoom;applyZoom=function(){_az();updPill()};
+let pz=null;const stg=$('#stage'),tdist=e=>Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
+stg.addEventListener('touchstart',e=>{if(e.touches.length===2)pz={d:tdist(e),z:S.zoom}},{passive:true});
+stg.addEventListener('touchmove',e=>{if(pz&&e.touches.length===2){S.zoom=clamp(pz.z*tdist(e)/pz.d,1,40);applyZoom()}},{passive:true});
+stg.addEventListener('touchend',()=>{pz=null});
+stg.addEventListener('wheel',e=>{e.preventDefault();S.zoom=clamp(S.zoom*(e.deltaY<0?1.1:.91),1,40);applyZoom()},{passive:false});
+zp.onclick=()=>{S.zoom=1;applyZoom()};
+
+/* ---------- الكشاف ---------- */
+async function setTorch(on){
+  if(S.cams[0]&&S.cams[0].native&&S.cams[0].f!=='user'){let r;try{r=JSON.parse(NoorCam.torch(on))}catch(e){r={ok:false,error:'تعذّر الاتصال بالكاميرا'}}
+    S.torch=on&&!!r.ok;$('#bTorch').classList.toggle('on',S.torch);if(on&&!r.ok)toast('الكشاف: '+(r.error||'تعذّر التشغيل'));return}
+  const rear=S.cams.filter(c=>c.f!=='user');
+  if(!rear.length){S.torch=on;$('#slight').style.display=on?'block':'none';$('#bTorch').classList.toggle('on',on);if(on)toast('الكاميرا الأمامية: هذه إضاءة شاشة وليست كشافاً حقيقياً');return}
+  $('#slight').style.display='none';let ok=false;
+  for(const c of rear){await c.tr.applyConstraints({advanced:[{torch:on}]}).catch(()=>{});if(!on||c.tr.getSettings().torch===true)ok=true}
+  S.torch=on&&ok;$('#bTorch').classList.toggle('on',S.torch);
+  if(on&&!ok)toast('الكشاف غير متاح على هذا الجهاز حالياً.')}
+$('#bTorch').onclick=()=>setTorch(!S.torch);
+$('#bGrid').onclick=e=>{const g=$('#grid');const on=g.style.display!=='block';g.style.display=on?'block':'none';e.currentTarget.classList.toggle('on',on)};
+$('#bDelay').onclick=e=>{S.delay=S.delay?0:3;e.currentTarget.classList.toggle('on',!!S.delay);toast(S.delay?'مؤقّت 3 ثوانٍ مفعّل':'المؤقّت متوقف')};
+$('#bDual').onclick=e=>{S.multi=!S.multi;if(S.multi)S.facing='environment';e.currentTarget.classList.toggle('on',S.multi);startCams()};
+$('#bLay').onclick=()=>{S.lay=S.lay==='strip'?'grid':'strip';mount();applyZoom()};
+$('#flip').onclick=()=>{S.facing=S.facing==='user'?'environment':'user';startCams()};
+$('#retry').onclick=startCams;
+
+/* ---------- تحكم احترافي (حسب ما يدعمه الجهاز) ---------- */
+const PRO=[['exposureCompensation','تعويض التعريض'],['iso','ISO'],['exposureTime','زمن التعريض'],['focusDistance','البؤرة'],['colorTemperature','حرارة اللون'],['brightness','السطوع'],['contrast','التباين'],['saturation','التشبّع'],['sharpness','الحدّة']];
+const PRE={exposureTime:{exposureMode:'manual'},iso:{exposureMode:'manual'},focusDistance:{focusMode:'manual'},colorTemperature:{whiteBalanceMode:'manual'}};
+function buildPro(){const p=$('#pro');p.innerHTML='';const cp=S.cams[0]?.tr.getCapabilities?.()||{};let n=0;
+  PRO.forEach(([k,l])=>{const c=cp[k];if(!c||c.min==null)return;n++;const lb=document.createElement('label');lb.innerHTML=`<span>${l}</span><input type="range" min="${c.min}" max="${c.max}" step="${c.step||(c.max-c.min)/100}" value="${c.min+(c.max-c.min)/2}">`;
+    lb.querySelector('input').oninput=e=>S.cams[0].tr.applyConstraints({advanced:[{...PRE[k],[k]:+e.target.value}]}).catch(()=>{});p.append(lb)});
+  if(!n)p.textContent='هذا الجهاز لا يكشف تحكماً يدوياً بالعدسة. المحرك يعمل تلقائياً بكامل قوته.'}
+
+/* ---------- الأوضاع والمدة ---------- */
+Object.entries(MODES).forEach(([k,[l]])=>{const b=document.createElement('button');b.className='chip';b.textContent=l;b.dataset.m=k;b.onclick=()=>setMode(k);$('#modes').append(b)});
+[[2,'2ث'],[5,'5ث'],[10,'10ث'],[30,'30ث'],[60,'دقيقة'],[300,'5د'],[1800,'30د'],[3600,'ساعة']].forEach(([s,l])=>{const b=document.createElement('button');b.className='chip';b.textContent=l;b.dataset.s=s;b.onclick=()=>setDur(s);$('#dch').append(b)});
+function setDur(s){S.dur=Math.max(1,Math.min(86400,+s||1));document.querySelectorAll('#dch .chip').forEach(b=>b.classList.toggle('on',+b.dataset.s===S.dur));
+  const u=S.dur>=60&&S.dur%60===0?60:1;$('#dunit').value=u;$('#dnum').value=S.dur/u}
+const cust=()=>setDur($('#dnum').value*$('#dunit').value);$('#dnum').onchange=cust;$('#dunit').onchange=cust;
+const DURS=[2,5,10,30,60,300,1800,3600],fd=v=>v<60?v+'ث':v<3600?Math.round(v/60)+'د':(v/3600).toFixed(v%3600?1:0)+'س';
+function updDur(){$('#durChip').textContent='⏱ '+fd(S.dur)}
+$('#durChip').onclick=()=>{const i=DURS.findIndex(v=>v>S.dur);setDur(DURS[i<0?0:i])};
+async function setMode(m){const was=S.mode==='video';S.mode=m;
+  document.querySelectorAll('#modes .chip').forEach(b=>b.classList.toggle('on',b.dataset.m===m));
+  const v=m==='video';$('#drow').style.display=v?'none':'flex';$('#erow').style.display=v?'none':'flex';$('#vidrow').style.display=v?'flex':'none';$('#pro').style.display=m==='pro'?'block':'none';$('#shutter').classList.toggle('vid',v);
+  if(!v)setDur(MODES[m][1]);if(v!==was)await startCams()}
+
+/* ---------- المحرك v2 ---------- */
+/*ENGINE*/
+const clamp=(x,a,b)=>x<a?a:x>b?b:x;
+function boxGray(d,W,H,f){const tw=W/f|0,th=H/f|0,g=new Float32Array(tw*th),n=f*f*4;
+  for(let y=0;y<th;y++)for(let x=0;x<tw;x++){let s=0;for(let j=0;j<f;j++){let i=((y*f+j)*W+x*f)*4;for(let k=0;k<f;k++,i+=4)s+=d[i]+d[i+1]*2+d[i+2]}g[y*tw+x]=s/n}
+  return{g,w:tw,h:th}}
+function norm(g){const n=g.length;let m=0;for(let i=0;i<n;i++)m+=g[i];m/=n;let v=0;for(let i=0;i<n;i++){const t=g[i]-m;v+=t*t}const s=Math.sqrt(v/n)||1,o=new Float32Array(n);for(let i=0;i<n;i++)o[i]=(g[i]-m)/s;return o}
+function half(g,w,h){const nw=w>>1,nh=h>>1,o=new Float32Array(nw*nh);for(let y=0;y<nh;y++)for(let x=0;x<nw;x++){const i=2*y*w+2*x;o[y*nw+x]=(g[i]+g[i+1]+g[i+w]+g[i+w+1])/4}return o}
+function pyr(g,w,h,L=3){const P=[{g,w,h}];for(let l=1;l<L;l++){const p=P[l-1];P.push({g:half(p.g,p.w,p.h),w:p.w>>1,h:p.h>>1})}return P}
+function inv3(m){const[a,b,c,d,e,f,g,h,i]=m,A=e*i-f*h,B=-(d*i-f*g),C=d*h-e*g,det=a*A+b*B+c*C||1e-9;
+  return[A/det,-(b*i-c*h)/det,(b*f-c*e)/det,B/det,(a*i-c*g)/det,-(a*f-c*d)/det,C/det,-(a*h-b*g)/det,(a*e-b*d)/det]}
+function prep(P){return P.map(({g,w,h})=>{const sd=new Float32Array(w*h*3),cx=(w-1)/2,cy=(h-1)/2,H=new Float64Array(9);
+  for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){const i=y*w+x,gx=(g[i+1]-g[i-1])/2,gy=(g[i+w]-g[i-w])/2,c=-gx*(y-cy)+gy*(x-cx);
+    sd[i*3]=gx;sd[i*3+1]=gy;sd[i*3+2]=c;H[0]+=gx*gx;H[1]+=gx*gy;H[2]+=gx*c;H[4]+=gy*gy;H[5]+=gy*c;H[8]+=c*c}
+  H[3]=H[1];H[6]=H[2];H[7]=H[5];H[0]+=1e-3;H[4]+=1e-3;H[8]+=1e-1;return{g,w,h,sd,Hi:inv3(H)}})}
+/* Lucas-Kanade (inverse compositional): انتقال + دوران، دقة جزء من بكسل */
+function lk(T,I,p,it){const{w,h}=T,cx=(w-1)/2,cy=(h-1)/2,G=I.g,C=.7,C2=(4.685*C)*(4.685*C);let err=0;
+  for(let k=0;k<it;k++){const c=Math.cos(p[2]),s=Math.sin(p[2]);let b0=0,b1=0,b2=0,se=0,sw=0,n=0;const H=[0,0,0,0,0,0,0,0,0];
+    for(let y=2;y<h-2;y++)for(let x=2;x<w-2;x++){const u=x-cx,v=y-cy,X=c*u-s*v+p[0]+cx,Y=s*u+c*v+p[1]+cy;
+      if(X<1||Y<1||X>w-2||Y>h-2)continue;const x0=X|0,y0=Y|0,fx=X-x0,fy=Y-y0,j=y0*w+x0,
+      val=(G[j]*(1-fx)+G[j+1]*fx)*(1-fy)+(G[j+w]*(1-fx)+G[j+w+1]*fx)*fy,e=val-T.g[y*w+x],q=e*e/C2;if(q>=1)continue;
+      const wt=(1-q)*(1-q),i=(y*w+x)*3,a_=T.sd[i],b_=T.sd[i+1],c_=T.sd[i+2];
+      b0+=wt*a_*e;b1+=wt*b_*e;b2+=wt*c_*e;H[0]+=wt*a_*a_;H[1]+=wt*a_*b_;H[2]+=wt*a_*c_;H[4]+=wt*b_*b_;H[5]+=wt*b_*c_;H[8]+=wt*c_*c_;se+=wt*e*e;sw+=wt;n++}
+    if(n<w*h*.25||sw<1)return 9;err=Math.sqrt(se/sw);H[3]=H[1];H[6]=H[2];H[7]=H[5];H[0]+=1e-3*sw;H[4]+=1e-3*sw;H[8]+=1e-1;
+    const Hi=inv3(H),d0=Hi[0]*b0+Hi[1]*b1+Hi[2]*b2,d1=Hi[3]*b0+Hi[4]*b1+Hi[5]*b2,d2=Hi[6]*b0+Hi[7]*b1+Hi[8]*b2;
+    const cd=Math.cos(d2),sn=Math.sin(d2),tx=cd*d0+sn*d1,ty=-sn*d0+cd*d1;
+    p[0]=-(c*tx-s*ty)+p[0];p[1]=-(s*tx+c*ty)+p[1];p[2]-=d2;
+    if(Math.abs(d0)+Math.abs(d1)<2e-3&&Math.abs(d2)<2e-5)break}
+  return err}
+function brute(Tl,Il,gx,gy,R){const w=Tl.w,h=Tl.h;let best=1e18,bx=0,by=0;
+  for(let dy=-R;dy<=R;dy++)for(let dx=-R;dx<=R;dx++){const X0=Math.round(gx)+dx,Y0=Math.round(gy)+dy;let s=0,n=0;
+    for(let y=2;y<h-2;y++)for(let x=2;x<w-2;x++){const X=x+X0,Y=y+Y0;if(X<0||Y<0||X>=w||Y>=h)continue;s+=Math.min(1.5,Math.abs(Il.g[Y*w+X]-Tl.g[y*w+x]));n++}
+    if(n<w*h*.4)continue;s/=n;if(s<best){best=s;bx=X0;by=Y0}}
+  return[bx,by]}
+function alignFrame(Rf,Pc,g){const L=Rf.length,sc=1<<(L-1),a=brute(Rf[L-1],Pc[L-1],g[0]/sc,g[1]/sc,8),b=brute(Rf[L-1],Pc[L-1],0,0,10);
+  let best=null,be=1e9;for(const c of[a,b]){const p=[c[0],c[1],g[2]];const e=lk(Rf[L-1],Pc[L-1],p,10);if(e<be){be=e;best=p}}
+  const p=best;let err=0;
+  for(let l=L-1;l>=0;l--){if(l<L-1)err=0;err=lk(Rf[l],Pc[l],p,l?10:6);if(l>0){p[0]*=2;p[1]*=2}}
+  return{p,err}}
+const comp=(a,b)=>{const c=Math.cos(a[2]),s=Math.sin(a[2]);return[c*b[0]-s*b[1]+a[0],s*b[0]+c*b[1]+a[1],a[2]+b[2]]};
+const sharpQ=(g,w,h)=>{let s=0;for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){const i=y*w+x;s+=Math.abs(g[i+1]-g[i-1])+Math.abs(g[i+w]-g[i-w])}return s/(w*h)};
+function noiseEst(a,st,off,W,H){let s=0,n=0,r=W*st;for(let y=1;y<H-1;y+=2)for(let x=1;x<W-1;x+=2){const i=(y*W+x)*st+off;
+  s+=Math.abs(4*a[i]-2*(a[i-st]+a[i+st]+a[i-r]+a[i+r])+a[i-r-st]+a[i-r+st]+a[i+r-st]+a[i+r+st]);n++}return Math.sqrt(Math.PI/2)*s/(6*n)}
+function newAcc(W,H,trail,up=1){const A={W,H,up,m:null,wt:null,vv:null,mx:null,n:0,sw:0,sw2:0};
+  if(up>1){const OW=W*up,OH=H*up;A.OW=OW;A.OH=OH;A.nr=new Float32Array(OW*OH);A.ng=new Float32Array(OW*OH);A.nb=new Float32Array(OW*OH);A.den=new Float32Array(OW*OH)}
+  else{A.m=new Float32Array(W*H*3);A.wt=new Float32Array(W*H);A.vv=new Float32Array(W*H);if(trail)A.mx=new Uint8ClampedArray(W*H*3)}
+  return A}
+
+/* استيفاء Catmull-Rom (بدل الخطي): يحافظ على التفاصيل الدقيقة عند كل إزاحة جزئية */
+const CO=new Float64Array(3);
+function cubic3(d,W,H,X,Y){const x0=X|0,y0=Y|0;if(x0<1||y0<1||x0>W-3||y0>H-3)return false;const fx=X-x0,fy=Y-y0,fx2=fx*fx,fx3=fx2*fx,fy2=fy*fy,fy3=fy2*fy,
+  a0=-.5*fx3+fx2-.5*fx,a1=1.5*fx3-2.5*fx2+1,a2=-1.5*fx3+2*fx2+.5*fx,a3=.5*fx3-.5*fx2,b0=-.5*fy3+fy2-.5*fy,b1=1.5*fy3-2.5*fy2+1,b2=-1.5*fy3+2*fy2+.5*fy,b3=.5*fy3-.5*fy2,W4=W*4;
+  let r=0,g=0,b=0,i=((y0-1)*W+x0-1)*4;
+  for(let j=0;j<4;j++,i+=W4){const w=j===0?b0:j===1?b1:j===2?b2:b3;
+    r+=w*(a0*d[i]+a1*d[i+4]+a2*d[i+8]+a3*d[i+12]);g+=w*(a0*d[i+1]+a1*d[i+5]+a2*d[i+9]+a3*d[i+13]);b+=w*(a0*d[i+2]+a1*d[i+6]+a2*d[i+10]+a3*d[i+14])}
+  CO[0]=r<0?0:r>255?255:r;CO[1]=g<0?0:g>255?255:g;CO[2]=b<0?0:b>255?255:b;return true}
+function addFrame(A,d,W,H,p,s,wf,robust,hq){const c=Math.cos(p[2]),sn=Math.sin(p[2]),tx=p[0]*s,ty=p[1]*s,cx=(W-1)/2,cy=(H-1)/2,m=A.m,wt=A.wt,mx=A.mx,T2=64*64,W4=W*4;
+  for(let y=0;y<H;y++){const v=y-cy;for(let x=0;x<W;x++){const u=x-cx,X=c*u-sn*v+tx+cx,Y=sn*u+c*v+ty+cy;
+    if(X<0||Y<0||X>W-1.001||Y>H-1.001)continue;
+    let r,g,bl;const k=y*W+x,k3=k*3;
+    if(hq&&cubic3(d,W,H,X,Y)){r=CO[0];g=CO[1];bl=CO[2]}else{const x0=X|0,y0=Y|0,fx=X-x0,fy=Y-y0,i=(y0*W+x0)*4,j=i+W4,a=(1-fx)*(1-fy),b=fx*(1-fy),cc=(1-fx)*fy,dd=fx*fy;
+      r=d[i]*a+d[i+4]*b+d[j]*cc+d[j+4]*dd;g=d[i+1]*a+d[i+5]*b+d[j+1]*cc+d[j+5]*dd;bl=d[i+2]*a+d[i+6]*b+d[j+2]*cc+d[j+6]*dd}
+    let w=wf;if(robust&&wt[k]>0){const e=g-m[k3+1],e2=e*e,vv=A.vv[k];if(A.n>=8&&e2>16*(vv+2))w*=.03;else{if(A.n<8)w*=1/(1+e2/T2);A.vv[k]=vv+(e2-vv)/Math.min(A.n+1,50)}}
+    const nw=wt[k]+w;wt[k]=nw;const q=w/nw;m[k3]+=(r-m[k3])*q;m[k3+1]+=(g-m[k3+1])*q;m[k3+2]+=(bl-m[k3+2])*q;
+    if(mx){if(r>mx[k3])mx[k3]=r;if(g>mx[k3+1])mx[k3+1]=g;if(bl>mx[k3+2])mx[k3+2]=bl}}}
+  A.n++;A.sw+=wf;A.sw2+=wf*wf}
+class Stk{constructor(W,H,o={}){this.W=W;this.H=H;this.f=Math.max(1,Math.round(W/320));this.trail=!!o.trail;this.hq=o.hq!==false;this.up=o.up||1;this.A=newAcc(W,H,this.trail,this.up);this.buf=(!this.trail&&this.up===1)?[]:null;this.ref=null;this.Mr=[0,0,0];this.last=[0,0,0];this.qmax=0;this.rej=0;this.sh=0;this.n0=0;this.pw=[0,0,0];this.Ms=[]}
+  push(d){const{W,H,f}=this,t=boxGray(d,W,H,f),q=sharpQ(t.g,t.w,t.h);this.qmax=Math.max(this.qmax*.998,q);
+    if(!this.A.n)this.n0=noiseEst(d,4,1,W,H);
+    if(q<.55*this.qmax){this.rej++;return{skip:1}}
+    {let fm=0;for(let i=0;i<t.g.length;i+=3)fm+=t.g[i];fm/=Math.ceil(t.g.length/3);if(!this.rm)this.rm=fm;else{const gn=clamp(this.rm/Math.max(1,fm),.6,1.6);if(Math.abs(gn-1)>.03)for(let i=0;i<d.length;i+=4){d[i]*=gn;d[i+1]*=gn;d[i+2]*=gn}}}
+    let M=[0,0,0],wf=1,err=0,Wp=[0,0,0];
+    if(!this.trail){const P=pyr(norm(t.g),t.w,t.h);
+      if(!this.ref){this.ref=prep(P)}
+      else{const r=alignFrame(this.ref,P,this.last);err=r.err;this.cr=this.cr||0;if(err>1.3||(this.e&&err>1.7*this.e+.1)){this.rej++;this.cr++;if(this.cr>=5)this.e=0;if(this.cr>=12){this.ref=prep(P);this.Mr=this.Mlast||[0,0,0];this.last=[0,0,0];this.cr=0;this.e=0}return{skip:3}}this.cr=0;this.e=this.e?.9*this.e+.1*err:err;Wp=r.p;this.last=[...Wp];M=comp(Wp,this.Mr);this.Mlast=M}
+      wf=Math.pow(Math.min(1,q/this.qmax),4)/(1+err*err);
+      if(this.up>1)splat(this.A,d,W,H,M,f,wf);else if(this.buf){this.buf.push({w:warpTo(d,W,H,M,f,this.hq),wf});this.A.n++;this.A.sw+=wf;this.A.sw2+=wf*wf;if(this.buf.length>=9)this.flush()}else addFrame(this.A,d,W,H,M,f,wf,true,this.hq);
+      if(Math.abs(Wp[0])>.2*t.w||Math.abs(Wp[1])>.2*t.h||Math.abs(Wp[2])>.06){this.ref=prep(P);this.Mr=M;this.last=[0,0,0]}
+    }else addFrame(this.A,d,W,H,M,f,1,false);
+    const sk=Math.hypot(M[0]-this.pw[0],M[1]-this.pw[1])*f;this.pw=M;this.sh+=sk;this.Ms.push(M);
+    return{ok:1,M,err,shake:sk}}
+  neff(){const A=this.A;return A.sw2?A.sw*A.sw/A.sw2:0}}
+
+function warpTo(d,W,H,p,s,hq){const a=new Uint8ClampedArray(W*H*3),cv=new Uint8Array(W*H),c=Math.cos(p[2]),sn=Math.sin(p[2]),tx=p[0]*s,ty=p[1]*s,cx=(W-1)/2,cy=(H-1)/2,W4=W*4;
+  for(let y=0;y<H;y++){const v=y-cy;for(let x=0;x<W;x++){const u=x-cx,X=c*u-sn*v+tx+cx,Y=sn*u+c*v+ty+cy;if(X<0||Y<0||X>W-1.001||Y>H-1.001)continue;
+    const k=y*W+x;if(hq&&cubic3(d,W,H,X,Y)){a[k*3]=CO[0];a[k*3+1]=CO[1];a[k*3+2]=CO[2]}else{const x0=X|0,y0=Y|0,fx=X-x0,fy=Y-y0,i=(y0*W+x0)*4,j=i+W4,A_=(1-fx)*(1-fy),B_=fx*(1-fy),C_=(1-fx)*fy,D_=fx*fy;
+    a[k*3]=d[i]*A_+d[i+4]*B_+d[j]*C_+d[j+4]*D_;a[k*3+1]=d[i+1]*A_+d[i+5]*B_+d[j+1]*C_+d[j+5]*D_;a[k*3+2]=d[i+2]*A_+d[i+6]*B_+d[j+2]*C_+d[j+6]*D_}cv[k]=1}}
+  return{a,c:cv}}
+/* تهيئة قوية: وسيط أول 9 إطارات يحدد "الخلفية الحقيقية" فلا تتسرب السيارات والمارّة إلى الصورة */
+Stk.prototype.flush=function(){const B=this.buf;if(!B||!B.length)return;this.buf=null;const A=this.A,N=this.W*this.H,thr=Math.max(24,3.2*this.n0),t=new Float32Array(B.length),nv=this.n0*this.n0;
+  for(let k=0;k<N;k++){let c=0;for(let i=0;i<B.length;i++)if(B[i].w.c[k])t[c++]=B[i].w.a[k*3+1];if(!c)continue;
+    for(let i=1;i<c;i++){const v=t[i];let j=i-1;while(j>=0&&t[j]>v){t[j+1]=t[j];j--}t[j+1]=v}const med=t[c>>1];
+    let ws=0,mr=0,mg=0,mb=0,sq=0,kc=0;for(let i=0;i<B.length;i++){const f=B[i];if(!f.w.c[k])continue;const g=f.w.a[k*3+1];if(Math.abs(g-med)>thr)continue;const w=f.wf;ws+=w;mr+=f.w.a[k*3]*w;mg+=g*w;mb+=f.w.a[k*3+2]*w;sq+=g*g*w;kc++}
+    if(ws>0){const me=mg/ws;A.m[k*3]=mr/ws;A.m[k*3+1]=me;A.m[k*3+2]=mb/ws;A.wt[k]=ws;A.vv[k]=kc>2?Math.max(.25,(sq/ws-me*me)*kc/(kc-1)):nv}}};
+Stk.prototype.noiseT=function(){const v=this.A.vv;if(!v||this.A.n<3)return 0;const a=[];for(let k=0;k<v.length;k+=13)if(v[k]>0)a.push(v[k]);if(a.length<50)return 0;a.sort((x,y)=>x-y);return Math.sqrt(a[a.length>>1])};
+
+/* بكسلات ساخنة/ميتة: نقطة معزولة (لا جيران مضيئين) تُستبدل بوسيط الجيران؛ النجوم لها جيران مضيئون فتبقى */
+function fixHot(A,nS){const{W,H,m}=A,thr=Math.max(48,12*nS);let n=0;
+  for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){const k=y*W+x,c=m[k*3+1],a=m[(k-1)*3+1],b=m[(k+1)*3+1],u=m[(k-W)*3+1],v=m[(k+W)*3+1],mx=Math.max(a,b,u,v),mn=Math.min(a,b,u,v);
+    if(!(c-mx>thr||mn-c>thr))continue;
+    const nb=[k-1,k+1,k-W,k+W,k-W-1,k-W+1,k+W-1,k+W+1],gv=nb.map(j=>m[j*3+1]).sort((p,q)=>p-q),med=(gv[3]+gv[4])/2;
+    if(c>med&&mx>med+.2*(c-med))continue;if(c<med&&mn<med-.2*(med-c))continue;
+    for(let ch=0;ch<3;ch++){const t=nb.map(j=>m[j*3+ch]).sort((p,q)=>p-q);m[k*3+ch]=(t[3]+t[4])/2}n++}
+  return n}
+/* ===== المحرك v3: تحويل نغمي واعٍ بالمشهد =====
+   لا يرفع الإضاءة كلها: يحدد مصادر الضوء والمناطق المضاءة فيحفظها كما هي،
+   ويرفع الظلال فقط بمقدار محسوب بحيث يبقى جوّ المشهد (ليل يبقى ليلاً) */
+function boxBlur(a,w,h,r){const t=new Float32Array(a.length),o=new Float32Array(a.length);
+  for(let y=0;y<h;y++){let s=0,c=0;const row=y*w;for(let x=0;x<=r&&x<w;x++){s+=a[row+x];c++}
+    for(let x=0;x<w;x++){t[row+x]=s/c;const ax=x+r+1,rx=x-r;if(ax<w){s+=a[row+ax];c++}if(rx>=0){s-=a[row+rx];c--}}}
+  for(let x=0;x<w;x++){let s=0,c=0;for(let y=0;y<=r&&y<h;y++){s+=t[y*w+x];c++}
+    for(let y=0;y<h;y++){o[y*w+x]=s/c;const ay=y+r+1,ry=y-r;if(ay<h){s+=t[ay*w+x];c++}if(ry>=0){s-=t[ry*w+x];c--}}}
+  return o}
+function baseLayer(v,W,H){const bs=Math.max(4,Math.round(W/240)),gw=Math.ceil(W/bs),gh=Math.ceil(H/bs),sm=new Float32Array(gw*gh),cn=new Float32Array(gw*gh);
+  for(let y=0;y<H;y++){const gy=(y/bs|0)*gw;for(let x=0;x<W;x++){const g=gy+(x/bs|0);sm[g]+=v[y*W+x];cn[g]++}}
+  for(let i=0;i<sm.length;i++)sm[i]/=cn[i]||1;
+  let b=sm;const r=Math.max(2,Math.round(gw/16));b=boxBlur(b,gw,gh,r);b=boxBlur(b,gw,gh,r);
+  const o=new Float32Array(W*H);
+  for(let y=0;y<H;y++){const fy=clamp((y+.5)/bs-.5,0,gh-1.001),y0=fy|0,wy=fy-y0;for(let x=0;x<W;x++){const fx=clamp((x+.5)/bs-.5,0,gw-1.001),x0=fx|0,wx=fx-x0,i=y0*gw+x0;
+    o[y*W+x]=(b[i]*(1-wx)+b[i+1]*wx)*(1-wy)+(b[i+gw]*(1-wx)+b[i+gw+1]*wx)*wy}}
+  return o}
+function develop(A,o){o=o||{};const{W,H,m}=A,N=W*H,trail=o.mode==='trail',night=o.mode==='night',
+  LL=new Float32Array(1024);for(let i=0;i<1024;i++)LL[i]=Math.pow(i/1020,2.2);const lin=v=>LL[(v*4+.5)|0];
+  const h0=new Float64Array(256);let tot=0;
+  for(let k=0;k<N;k+=3){h0[(m[k*3]*.299+m[k*3+1]*.587+m[k*3+2]*.114)|0]++;tot++}
+  let a=0,bp=0;for(let i=0;i<256;i++){a+=h0[i];if(a>=tot*.01){bp=i;break}}const bpL=lin(bp)*.9;
+  const R=new Float32Array(N),G=new Float32Array(N),B=new Float32Array(N),L=new Float32Array(N),lg=new Float32Array(N),hl=new Float64Array(256);
+  for(let k=0;k<N;k++){const r=Math.max(0,lin(m[k*3])-bpL),g=Math.max(0,lin(m[k*3+1])-bpL),b=Math.max(0,lin(m[k*3+2])-bpL),l=.2126*r+.7152*g+.0722*b;
+    R[k]=r;G[k]=g;B[k]=b;L[k]=l;lg[k]=Math.log(Math.max(l,1e-5));hl[Math.min(255,(Math.pow(l,1/2.2)*255)|0)]++}
+  const pct=q=>{let s=0;for(let i=0;i<256;i++){s+=hl[i];if(s>=N*q)return Math.pow(i/255,2.2)}return 1};
+  const med=pct(.5),anchor=Math.max(2e-3,pct(.97)),peak=pct(.998);
+  const cm=new Float32Array(N);for(let k=0;k<N;k++)cm[k]=Math.max(m[k*3],m[k*3+1],m[k*3+2])>=249?1:0;
+  const hm0=boxBlur(cm,W,H,Math.max(3,Math.round(W/220))),hm=new Float32Array(N);for(let k=0;k<N;k++)hm[k]=clamp(hm0[k]*4,0,1);
+  const kn=.85-.3*(o.protect==null?.6:o.protect),lm=o.lift==null?1:o.lift,
+  c=trail?1:night?.6:.78,maxG=trail?1:night?9:4,capG=Math.log(maxG),expG=trail?1:clamp(.3/anchor,1,night?5:3),lnA=Math.log(anchor),lnE=Math.log(expG);
+  const lc=new Float32Array(N);for(let k=0;k<N;k++)lc[k]=Math.min(lg[k],lnA);
+  const base=baseLayer(lc,W,H),nS0=Math.max(.5,o.nS||2),out=new Uint8ClampedArray(N*4),ratio=new Float32Array(N),EN=new Uint8Array(4096);
+  for(let i=0;i<4096;i++)EN[i]=Math.pow(i/4095,1/2.2)*255;
+  let sumLift=0,cnt=0;const fw=capG+.9;
+  for(let k=0;k<N;k++){const b=base[k],e=.7*lc[k]+.3*b,lift=Math.max(0,(1-c)*lm*(lnA-e)),t=capG*Math.tanh((lnE+lift)/capG),
+      wg=clamp(1-(lg[k]-(lnA-.7))/fw,0,1),rt=Math.exp(wg*t+(trail?0:(.06+.7*(1-c)*lm)*wg*(1-hm[k])*clamp((m[k*3+1]/nS0-3)/10,0,1)*clamp(lg[k]-b,-.9,.9)));ratio[k]=rt;
+    let r=R[k]*rt,g=G[k]*rt,bl=B[k]*rt,Ln=.2126*r+.7152*g+.0722*bl;
+    if(Ln>kn){const s=(kn+(1-kn)*Math.tanh((Ln-kn)/(1-kn)))/Ln;r*=s;g*=s;bl*=s;Ln*=s}
+    const mx=Math.max(r,g,bl);if(mx>1){r/=mx;g/=mx;bl/=mx;Ln/=mx}
+    {const cw=Math.max(0,Math.min(1,(Math.max(m[k*3],m[k*3+1],m[k*3+2])-232)/20))*.85;if(cw>0){r+=(Ln-r)*cw;g+=(Ln-g)*cw;bl+=(Ln-bl)*cw}}
+    const sat=trail?1.04:1.03+.12*Math.min(1,Ln*2.5);r=Ln+(r-Ln)*sat;g=Ln+(g-Ln)*sat;bl=Ln+(bl-Ln)*sat;
+    const i=k*4;out[i]=EN[clamp(r*4095|0,0,4095)];out[i+1]=EN[clamp(g*4095|0,0,4095)];out[i+2]=EN[clamp(bl*4095|0,0,4095)];out[i+3]=255;
+    if(!(k%7)&&wg>0){sumLift+=wg*t;cnt++}}
+  const scene=trail?'أضواء/مسارات':peak>.5&&med<.03?'ليلي بمصادر ضوء':med<.012?'معتم جداً':med>.15?'مضاء جيداً':'إضاءة منخفضة/داخلي';
+  return{out,ratio,hm,lift:Math.exp(cnt?sumLift/cnt:0),anchor,med,peak,scene,expG}}
+/* إزالة ضجيج تكيّفية: قوتها تتبع مقدار رفع الإضاءة في كل نقطة؛ اللون يُنعَّم بقوة أكبر من التفاصيل */
+function denoise(out,ratio,W,H,nS,detail,nmap){const sf=1.5-1.2*(detail==null?.7:detail);const N=W*H,Y=new Float32Array(N),Cb=new Float32Array(N),Cr=new Float32Array(N);
+  for(let k=0;k<N;k++){const r=out[k*4],g=out[k*4+1],b=out[k*4+2],y=.299*r+.587*g+.114*b;Y[k]=y;Cb[k]=b-y;Cr[k]=r-y}
+  const wl=new Float32Array(256);for(let i=0;i<256;i++)wl[i]=Math.exp(-.5*(i/32)*(i/32));
+  const sp=[];for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++)sp.push(Math.exp(-(dx*dx+dy*dy)/3.9));
+  const sc=[];for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++)sc.push(Math.exp(-(dx*dx+dy*dy)/3.5));
+  const Y2=Y.slice(),B2=Cb.slice(),R2=Cr.slice(),ix=v=>v>255?255:v|0;
+  for(let y=4;y<H-4;y++)for(let x=4;x<W-4;x++){const k=y*W+x,sr=clamp((nmap?nmap[k]:nS)*2.2*Math.pow(ratio[k],.4)*sf+.8,1,36),inv=32/sr,invC=32/(sr*1.7),y0=Y[k],b0=Cb[k],r0=Cr[k];
+    let s=0,sw=0,q=0;
+    for(let dy=-2;dy<=2;dy++){let j=k+dy*W-2;for(let dx=-2;dx<=2;dx++,j++,q++){const w=wl[ix(Math.abs(Y[j]-y0)*inv)]*sp[q];s+=Y[j]*w;sw+=w}}
+    Y2[k]=s/sw;
+    let sb=0,sr_=0,wc=0;q=0;
+    for(let dy=-4;dy<=4;dy+=2){let j=k+dy*W-4;for(let dx=-4;dx<=4;dx+=2,j+=2,q++){const w=wl[ix((Math.abs(Y[j]-y0)+.6*(Math.abs(Cb[j]-b0)+Math.abs(Cr[j]-r0)))*invC)]*sc[q];sb+=Cb[j]*w;sr_+=Cr[j]*w;wc+=w}}
+    B2[k]=sb/wc;R2[k]=sr_/wc}
+  for(let k=0;k<N;k++){const y=Y2[k],r=y+R2[k],b=y+B2[k],g=(y-.299*r-.114*b)/.587;out[k*4]=r;out[k*4+1]=g;out[k*4+2]=b}}
+function unsharp(out,W,H,amt,hm){const N=W*H,Y=new Float32Array(N);for(let k=0;k<N;k++)Y[k]=.299*out[k*4]+.587*out[k*4+1]+.114*out[k*4+2];const b=gblur(Y,W,H,1.2);
+  for(let k=0;k<N;k++){const dl=clamp((Y[k]-b[k])*amt*(hm?1-hm[k]:1),-24,24);out[k*4]+=dl;out[k*4+1]+=dl;out[k*4+2]+=dl}}
+function processStack(stk,mode,opt){const A=stk.A;stk.flush();if(A.up>1)srResolve(A);const W=A.W,H=A.H,O=Object.assign({protect:.6,lift:1,detail:.5,sharp:.22,deconv:true},opt||{}),
+  rep={n:A.n,rej:stk.rej,neff:stk.neff(),noise0:stk.n0,shake:A.n>1?stk.sh/(A.n-1):0};
+  const nt=stk.noiseT();rep.noiseImm=noiseEst(A.m,3,1,W,H);
+  if(A.up>1){rep.noise0=Math.min(stk.n0,6);rep.noiseStack=Math.min(rep.noiseImm,3)}
+  else{rep.noise0=nt||stk.n0;rep.noiseStack=Math.max(rep.noise0/Math.sqrt(Math.max(1,rep.neff)),.3*rep.noiseImm)}
+  if(stk.trail){const s=stk.n0*3;for(let i=0;i<A.m.length;i++){const v=A.mx[i]-s;if(v>A.m[i])A.m[i]=v}}
+  if(mode==='night'&&!stk.trail&&A.up===1)rep.hot=fixHot(A,rep.noiseStack);
+  const r=develop(A,{mode,protect:O.protect,lift:O.lift,nS:rep.noiseStack});rep.scene=r.scene;rep.lift=r.lift;rep.anchor=r.anchor;rep.med=r.med;rep.peak=r.peak;rep.expG=r.expG;rep.gain=r.lift;
+  let hf=0;for(let k=0;k<W*H;k+=9)if(r.hm[k]>.5)hf++;rep.sunFrac=hf/(W*H/9);
+  let nmap=null;if(A.vv&&A.up===1&&!stk.trail){nmap=new Float32Array(W*H);for(let k=0;k<W*H;k++){const v=A.vv[k];nmap[k]=v>0?Math.max(.5*rep.noiseStack,Math.sqrt(v/Math.max(1,A.wt[k]))):rep.noiseStack}nmap=boxBlur(nmap,W,H,2)}
+  denoise(r.out,r.ratio,W,H,rep.noiseStack,O.detail,nmap);
+  if(!stk.trail){if(O.deconv){deconv(r.out,W,H,A.up>1?.55*A.up:.7,A.up>1?4:3,.35,r.hm);rep.deconv=1}const gate=clamp(1-rep.noiseStack/6,.3,1);if(O.sharp>0)unsharp(r.out,W,H,O.sharp*gate,r.hm)}
+  rep.up=A.up;rep.OW=W;rep.OH=H;rep.noiseFinal=noiseEst(r.out,4,1,W,H);
+  let s=0,n=0,hi=0;for(let k=0;k<W*H;k+=5){const y=r.out[k*4+1];s+=y;n++;if(y>=250)hi++}rep.meanOut=s/n/255;rep.clipFrac=hi/n;
+  return{rgba:r.out,rep,hm:r.hm}}
+/* دقة فائقة (Shift-and-Add): كل إطار يقع بإزاحة جزئية مختلفة، فنرصّ بكسلاته على شبكة أدق فتظهر تفاصيل لا يملكها إطار واحد */
+function splat(A,d,W,H,p,s,wf){const up=A.up,OW=A.OW,OH=A.OH,c=Math.cos(p[2]),sn=Math.sin(p[2]),tx=p[0]*s,ty=p[1]*s,cx=(W-1)/2,cy=(H-1)/2,ox=(OW-1)/2,oy=(OH-1)/2,nr=A.nr,ng=A.ng,nb=A.nb,den=A.den;
+  for(let y=0;y<H;y++){const v=y-cy-ty;for(let x=0;x<W;x++){const u=x-cx-tx,xr=(c*u+sn*v)*up+ox,yr=(-sn*u+c*v)*up+oy,x0=Math.floor(xr),y0=Math.floor(yr);
+    if(x0<0||y0<0||x0>=OW-1||y0>=OH-1)continue;const fx=xr-x0,fy=yr-y0,i=(y*W+x)*4,r=d[i],g=d[i+1],b=d[i+2],k=y0*OW+x0;
+    for(let q=0;q<4;q++){const kk=k+(q&1)+(q>>1)*OW,w=wf*((q&1?fx:1-fx)*(q>>1?fy:1-fy));nr[kk]+=r*w;ng[kk]+=g*w;nb[kk]+=b*w;den[kk]+=w}}}
+  A.n++;A.sw+=wf;A.sw2+=wf*wf}
+function srResolve(A){const OW=A.OW,OH=A.OH,N=OW*OH,up=A.up,exp=Math.max(1e-6,A.sw/(up*up)),rad=up+1,
+  bn=[A.nr,A.ng,A.nb].map(a=>boxBlur(a,OW,OH,rad)),bd=boxBlur(A.den,OW,OH,rad),m=new Float32Array(N*3);
+  for(let k=0;k<N;k++){const al=clamp(A.den[k]/(.45*exp),0,1);
+    for(let c=0;c<3;c++){const own=A.den[k]>1e-9?[A.nr,A.ng,A.nb][c][k]/A.den[k]:0,fill=bd[k]>1e-9?bn[c][k]/bd[k]:0;m[k*3+c]=own*al+fill*(1-al)}}
+  A.W=OW;A.H=OH;A.m=m;A.wt=A.den;A.nr=A.ng=A.nb=null}
+function gblur(a,w,h,s){const r=Math.max(1,Math.ceil(s*2.5)),k=new Float32Array(2*r+1);let t=0;for(let i=-r;i<=r;i++){k[i+r]=Math.exp(-i*i/(2*s*s));t+=k[i+r]}for(let i=0;i<k.length;i++)k[i]/=t;
+  const o=new Float32Array(a.length),b=new Float32Array(a.length);
+  for(let y=0;y<h;y++){const row=y*w;for(let x=0;x<w;x++){let v=0;for(let i=-r;i<=r;i++)v+=a[row+Math.min(w-1,Math.max(0,x+i))]*k[i+r];o[row+x]=v}}
+  for(let x=0;x<w;x++)for(let y=0;y<h;y++){let v=0;for(let i=-r;i<=r;i++)v+=o[Math.min(h-1,Math.max(0,y+i))*w+x]*k[i+r];b[y*w+x]=v}
+  return b}
+/* إلغاء التمويه (Richardson–Lucy) على السطوع فقط: يستعيد الحدة المفقودة من العدسة والاستيفاء بدل التضخيم الاصطناعي */
+function deconv(out,W,H,sig,it,mix,hm){const N=W*H,Y=new Float32Array(N);for(let k=0;k<N;k++)Y[k]=.299*out[k*4]+.587*out[k*4+1]+.114*out[k*4+2];
+  const u=Y.slice();
+  for(let n=0;n<it;n++){const e=gblur(u,W,H,sig),q=new Float32Array(N);for(let k=0;k<N;k++)q[k]=(Y[k]+1)/(e[k]+1);const c=gblur(q,W,H,sig);for(let k=0;k<N;k++)u[k]=(u[k]+1)*clamp(c[k],.8,1.25)-1}
+  for(let k=0;k<N;k++){const dl=clamp((u[k]-Y[k])*mix*(hm?1-hm[k]:1),-40,40);out[k*4]+=dl;out[k*4+1]+=dl;out[k*4+2]+=dl}}
+
+/* ===== عمق ثلاثي الأبعاد من كاميرتين/ثلاث (بدون أي زوم دفع/سحب): تباين المنظر (Parallax) ===== */
+const bil=(g,w,h,X,Y)=>{if(X<0||Y<0||X>w-1.001||Y>h-1.001)return NaN;const x0=X|0,y0=Y|0,fx=X-x0,fy=Y-y0,i=y0*w+x0;return(g[i]*(1-fx)+g[i+1]*fx)*(1-fy)+(g[i+w]*(1-fx)+g[i+w+1]*fx)*fy};
+function warpScale(gB,w,h,s,tx,ty){const o=new Float32Array(w*h),cx=(w-1)/2,cy=(h-1)/2;for(let y=0;y<h;y++)for(let x=0;x<w;x++){const v=bil(gB,w,h,cx+(x-cx)*s+tx,cy+(y-cy)*s+ty);o[y*w+x]=v}return o}
+function nccMap(a,b,n){let sa=0,sb=0,c=0;for(let i=0;i<n;i++)if(b[i]===b[i]){sa+=a[i];sb+=b[i];c++}if(c<n*.25)return-1;const ma=sa/c,mb=sb/c;let sab=0,saa=0,sbb=0;
+  for(let i=0;i<n;i++)if(b[i]===b[i]){const x=a[i]-ma,y=b[i]-mb;sab+=x*y;saa+=x*x;sbb+=y*y}return sab/Math.sqrt(saa*sbb+1e-9)}
+/* يجد النسبة بين مجال رؤية الكاميرتين (واسعة/عادية/مقرّبة) والإزاحة، ثم يعيد B بنفس منظر A */
+function matchView(gA,gB,w,h){const n=w*h;let best=[-2,1,0,0];
+  for(let i=0;i<64;i++){const s=.2*Math.pow(5/.2,i/63),sc=nccMap(gA,warpScale(gB,w,h,s,0,0),n);if(sc>best[0])best=[sc,s,0,0]}
+  let s0=best[1];for(let st=0;st<3;st++){const ds=s0*(.04/(st+1));let loc=best;for(let ss=-2;ss<=2;ss++)for(let ty=-4;ty<=4;ty+=2)for(let tx=-4;tx<=4;tx+=2){const s=s0+ss*ds,sc=nccMap(gA,warpScale(gB,w,h,s,tx,ty),n);if(sc>loc[0])loc=[sc,s,tx,ty]}best=loc;s0=best[1]}
+  return{ncc:best[0],s:best[1],tx:best[2],ty:best[3],B:warpScale(gB,w,h,best[1],best[2],best[3])}}
+/* خريطة التباين بمقارنة كتل في كل اتجاه (لا نفترض اتجاه الخط بين العدستين) ثم نختار المحور السائد */
+function disparity(gA,gB,w,h,R,win){const n=w*h,best=new Float32Array(n).fill(1e9),sec=new Float32Array(n).fill(1e9),bx=new Int8Array(n),by=new Int8Array(n),df=new Float32Array(n);
+  for(let dy=-R;dy<=R;dy++)for(let dx=-R;dx<=R;dx++){for(let y=0;y<h;y++){const yy=y+dy;for(let x=0;x<w;x++){const xx=x+dx;df[y*w+x]=(yy<0||yy>=h||xx<0||xx>=w||gB[yy*w+xx]!==gB[yy*w+xx])?1:Math.abs(gA[y*w+x]-gB[yy*w+xx])}}
+    const c=boxBlur(df,w,h,win),pen=.002*(Math.abs(dx)+Math.abs(dy));
+    for(let i=0;i<n;i++){const v=c[i]+pen;if(v<best[i]){sec[i]=best[i];best[i]=v;bx[i]=dx;by[i]=dy}else if(v<sec[i])sec[i]=v}}
+  const conf=new Float32Array(n);let mxx=0,mxy=0,mxy2=0,cs=0;
+  for(let i=0;i<n;i++){conf[i]=clamp((sec[i]-best[i])/(sec[i]+1e-3)*3,0,1);const c=conf[i]*conf[i];mxx+=c*bx[i]*bx[i];mxy+=c*by[i]*by[i];mxy2+=c*bx[i]*by[i]}
+  const th=.5*Math.atan2(2*mxy2,mxx-mxy),ax=Math.cos(th),ay=Math.sin(th),ds=new Float32Array(n);let sg=0;
+  for(let i=0;i<n;i++){ds[i]=bx[i]*ax+by[i]*ay;sg+=conf[i]*ds[i]}const sgn=sg>=0?1:-1;
+  for(let i=0;i<n;i++)ds[i]=Math.max(0,ds[i]*sgn);return{near:ds,conf,axis:[ax,ay]}}
+/* تنعيم موجّه بالصورة: يملأ المناطق قليلة الثقة ويحافظ على حواف الأجسام */
+function refineDepth(nd,conf,gA,w,h,it){let d=Float32Array.from(nd);const q=[...d].sort((a,b)=>a-b),lo=q[(q.length*.02)|0],hi=Math.max(lo+1e-3,q[(q.length*.98)|0]);
+  for(let i=0;i<d.length;i++)d[i]=clamp((d[i]-lo)/(hi-lo),0,1);
+  for(let k=0;k<it;k++){const o=d.slice();for(let y=2;y<h-2;y++)for(let x=2;x<w-2;x++){const i=y*w+x;let s=0,sw=0;
+    for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const j=i+dy*w+dx,wg=Math.exp(-Math.pow(gA[j]-gA[i],2)/(2*14*14))*(.15+conf[j]*conf[j]*(k?1:2));s+=d[j]*wg;sw+=wg}o[i]=s/sw}d=o}
+  return d}
+function depthFromViews(gA,gB,w,h){const mv=matchView(gA,gB,w,h),dp=disparity(gA,mv.B,w,h,8,3),d=refineDepth(dp.near,dp.conf,gA,w,h,6);return{depth:d,view:mv,conf:dp.conf,axis:dp.axis}}
+/*ENDENGINE*/
+
+function blurOf(cv,k=3){const w=Math.max(2,cv.width/k|0),h=Math.max(2,cv.height/k|0),t=mk(w,h),o=mk(cv.width,cv.height),a=t.getContext('2d'),b=o.getContext('2d');
+  a.imageSmoothingQuality='high';a.drawImage(cv,0,0,w,h);b.imageSmoothingQuality='high';b.drawImage(t,0,0,cv.width,cv.height);return o}
+function sharpen(cv,amt){const w=cv.width,h=cv.height,x=cv.getContext('2d'),id=x.getImageData(0,0,w,h),d=id.data,bd=blurOf(cv,2).getContext('2d').getImageData(0,0,w,h).data;
+  for(let i=0;i<d.length;i+=4){d[i]+=amt*(d[i]-bd[i]);d[i+1]+=amt*(d[i+1]-bd[i+1]);d[i+2]+=amt*(d[i+2]-bd[i+2])}x.putImageData(id,0,0)}
+function addGal(item){S.gal.unshift(item);const t=item.kind!=='vid'?item.canvas:null,g=$('#gth');
+  if(t){const s=mk(96,96),q=s.getContext('2d'),k=Math.max(96/t.width,96/t.height);q.drawImage(t,(96-t.width*k)/2,(96-t.height*k)/2,t.width*k,t.height*k);g.style.backgroundImage=`url(${s.toDataURL('image/jpeg',.7)})`;g.textContent=''}else{g.textContent='🎞';g.style.backgroundImage=''}}
+const nextFrame=v=>v.requestVideoFrameCallback?new Promise(r=>{v.requestVideoFrameCallback(()=>r());setTimeout(r,120)}):sleep(33);
+
+/* اختبار ذاتي: مشهد اصطناعي + اهتزاز + ضجيج، ويقيس دقة المحرك فعلياً */
+async function selfTest(W=480,H=270,N=24,sig=25,shk=14){
+  const sc=new Float32Array(W*H*3),cl=(a,b,c)=>a<b?b:a>c?c:a,rnd=Math.random,gs=()=>{let u=0;while(!u)u=rnd();return Math.sqrt(-2*Math.log(u))*Math.cos(6.2832*rnd())};
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){let v=70+18*Math.sin(x*.045)*Math.cos(y*.06)+12*Math.sin((x+y)*.11)+8*Math.sin(x*.31+y*.17);if(((x/30|0)+(y/30|0))%5===0)v+=22;const i=(y*W+x)*3;sc[i]=v;sc[i+1]=v*.9;sc[i+2]=v*.8}
+  const samp=(X,Y,c)=>{X=cl(X,0,W-1.001);Y=cl(Y,0,H-1.001);const x0=X|0,y0=Y|0,fx=X-x0,fy=Y-y0,i=(y0*W+x0)*3+c,r=W*3;return(sc[i]*(1-fx)+sc[i+3]*fx)*(1-fy)+(sc[i+r]*(1-fx)+sc[i+r+3]*fx)*fy};
+  const stk=new Stk(W,H),cx=(W-1)/2,cy=(H-1)/2,errs=[];let single=0;
+  for(let f=0;f<N;f++){const tx=f?(rnd()-.5)*2*shk:0,ty=f?(rnd()-.5)*2*shk:0,th=f?(rnd()-.5)*.04:0,c=Math.cos(th),s=Math.sin(th),d=new Uint8ClampedArray(W*H*4);
+    for(let y=0;y<H;y++)for(let x=0;x<W;x++){const u=x-cx,v=y-cy,X=c*u-s*v+tx+cx,Y=s*u+c*v+ty+cy,i=(y*W+x)*4;d[i]=samp(X,Y,0)+sig*gs();d[i+1]=samp(X,Y,1)+sig*gs();d[i+2]=samp(X,Y,2)+sig*gs();d[i+3]=255}
+    const r=stk.push(d);
+    if(r.ok&&f){const ci=Math.cos(-th),si=Math.sin(-th),itx=-(ci*tx-si*ty),ity=-(si*tx+ci*ty),M=r.M,fs=stk.f;let e=0;
+      for(const[px,py]of[[-200,-100],[200,-100],[-200,100],[200,100]]){const ex=Math.cos(M[2])*px-Math.sin(M[2])*py+M[0]*fs,ey=Math.sin(M[2])*px+Math.cos(M[2])*py+M[1]*fs;e+=Math.hypot(ex-(ci*px-si*py+itx),ey-(si*px+ci*py+ity))}errs.push(e/4)}
+    if(!f){let q=0;for(let i=0;i<W*H;i++)q+=(d[i*4+1]-sc[i*3+1])**2;single=Math.sqrt(q/(W*H))}
+    if(f%4===3)await sleep(0)}
+  let q=0,n=0;for(let y=30;y<H-30;y++)for(let x=40;x<W-40;x++){const i=y*W+x;q+=(stk.A.m[i*3+1]-sc[i*3+1])**2;n++}
+  const al=Math.sqrt(errs.reduce((a,b)=>a+b*b,0)/errs.length),st=Math.sqrt(q/n);
+  return{al,single,st,ratio:single/st,n:stk.A.n,neff:stk.neff()}}
+async function runSelfTest(){
+  $('#plog').innerHTML='';$('#prog').style.display='flex';$('#pfin').style.display='none';$('#pcan').style.display='none';$('#pdone').style.display='none';$('#ring').style.setProperty('--p','360deg');$('#pt').textContent='✦';$('#pn').textContent='اختبار المحرك';$('#ps').textContent='';
+  log('نولّد مشهداً اصطناعياً مظلماً بضجيج عالٍ واهتزاز عشوائي (حتى ±14 بكسل ودوران) ثم نشغّل المحرك نفسه…');await sleep(60);
+  const r=await selfTest();
+  log(`دقة تصحيح الاهتزاز: خطأ ${r.al.toFixed(2)} بكسل (أقل من 0.5 = ممتاز)`);
+  log(`خطأ الإطار الواحد: ${r.single.toFixed(1)} → بعد دمج ${r.n} إطار: ${r.st.toFixed(1)}`);
+  log(`التحسّن الحقيقي المقاس: ×${r.ratio.toFixed(1)} (الحد النظري √${r.neff.toFixed(0)} = ×${Math.sqrt(r.neff).toFixed(1)})`);
+  log(r.al<.5&&r.ratio>Math.sqrt(r.neff)*.8?'النتيجة: المحرك يجمع الضوء ويصحّح الاهتزاز فعلاً ✓':'تنبيه: النتيجة أقل من المتوقع على هذا الجهاز');
+  $('#pdone').textContent='إغلاق';$('#pdone').style.display='';$('#pdone').onclick=()=>$('#prog').style.display='none'}
+
+async function applyExp(on){let ok=false;
+  for(const c of S.cams){const cp=c.tr.getCapabilities?.()||{},adv={};
+    if(on){if(S.fexp&&cp.exposureTime){adv.exposureMode='manual';adv.exposureTime=clamp(S.fexp*1e4,cp.exposureTime.min,cp.exposureTime.max);if(cp.iso)adv.iso=clamp(1600,cp.iso.min,cp.iso.max)}
+      else if(cp.exposureCompensation&&S.mode==='night')adv.exposureCompensation=Math.min(cp.exposureCompensation.max,1)}
+    else{adv.exposureMode='continuous';if(cp.exposureCompensation)adv.exposureCompensation=0}
+    if(Object.keys(adv).length){await c.tr.applyConstraints({advanced:[adv]}).catch(()=>{});if(on&&(c.tr.getSettings().exposureTime||c.tr.getSettings().exposureCompensation))ok=true}}
+  return ok}
+async function shoot(){
+  if(S.busy)return;S.busy=true;S.stop=false;S.cancel=false;
+  if(S.delay){const b=$('#big');b.style.display='grid';for(let i=S.delay;i>0;i--){b.textContent=i;await sleep(1000)}b.style.display='none'}
+  let wl;try{wl=await navigator.wakeLock?.request('screen')}catch(e){}
+  $('#plog').innerHTML='';$('#prog').style.display='flex';$('#pfin').style.display='';$('#pcan').style.display='';$('#pdone').style.display='none';
+  const expOk=await applyExp(true);if(S.mode==='night'||S.fexp)log(expOk?'تعريض أطول لكل إطار: مفعّل في الحساس ✓':'الجهاز لا يسمح بتعريض يدوي — نعوّض بعدد إطارات أكبر');
+  if(S.autoEV&&S.mode!=='trail'&&S.mode!=='night')await protectExposure();
+  await sleep(S.fexp?600:150);log('ثبّت الجهاز… المحرك يجمع الضوء ويسجّل كل إطار بدقة');
+  const jobs=S.cams.map(c=>{const v=c.v,vw=v.videoWidth,vh=v.videoHeight,d=c.d||1,up=S.mode==='trail'?1:d<1.5?1:d<2.5?2:3;
+    let W,H;if(up>1){W=Math.round(vw/d);H=Math.round(vh/d)}else{const k=Math.min(1,S.cap/Math.max(vw,vh));W=Math.round(vw*k);H=Math.round(vh*k)}
+    const cv=mk(W,H),x=cv.getContext('2d',{willReadFrequently:true});x.imageSmoothingQuality='high';
+    return{c,W,H,x,d,up,stk:new Stk(W,H,{trail:S.mode==='trail',up,hq:S.hq})}});
+  if(jobs.some(j=>j.up>1))log('زوم رقمي: المحرك يجمع تفاصيل حقيقية من اهتزازات اليد (دقة فائقة ×'+Math.max(...jobs.map(j=>j.up))+')');
+  const total=S.dur*1000,t0=performance.now();let el=0,sh=0;
+  while(!S.stop&&!S.cancel&&(el=performance.now()-t0)<total){
+    for(const j of jobs){const v=j.c.v,vw=v.videoWidth,vh=v.videoHeight,sw=vw/j.d,sh_=vh/j.d;
+      j.x.drawImage(v,(vw-sw)/2,(vh-sh_)/2,sw,sh_,0,0,j.W,j.H);const r=j.stk.push(j.x.getImageData(0,0,j.W,j.H).data);if(r.shake!=null)sh=r.shake}
+    const st=jobs[0].stk;$('#ring').style.setProperty('--p',Math.min(1,el/total)*360+'deg');$('#pt').textContent=fmt((total-el)/1000);
+    $('#pn').textContent=st.A.n+' إطار مدموج'+(st.rej?' · '+st.rej+' مرفوض':'');
+    $('#ps').textContent=S.mode==='trail'?'ثبّت الجهاز على حامل':sh<1.5?'ثابت ✓':'اهتزاز '+sh.toFixed(0)+'px — المحرك يصحّحه';
+    await nextFrame(jobs[0].c.v)}
+  try{wl?.release()}catch(e){}applyExp(false);
+  if(S.cancel||!jobs[0].stk.A.n){$('#prog').style.display='none';S.busy=false;return}
+  $('#pfin').style.display='none';$('#pcan').style.display='none';$('#pt').textContent='✦';$('#ps').textContent='المحرك يعالج بدقة… قد ياخذ وقتاً';
+  const res=[];
+  for(const j of jobs){log('تطوير الصورة: ضبط الأسود، رفع الإضاءة، إزالة الضجيج الذكية…');await sleep(60);
+    const{rgba,rep}=processStack(j.stk,S.mode,{protect:S.protect/100,lift:S.lift/100,detail:S.detail/100,sharp:S.sharp/100,deconv:S.deconv});let cv=mk(rep.OW,rep.OH);cv.getContext('2d').putImageData(new ImageData(rgba,rep.OW,rep.OH),0,0);
+    if(Math.max(rep.OW,rep.OH)<1600){const k=1600/Math.max(rep.OW,rep.OH),u=mk(Math.round(rep.OW*k),Math.round(rep.OH*k)),q=u.getContext('2d');q.imageSmoothingQuality='high';q.drawImage(cv,0,0,u.width,u.height);cv=u}
+    if(j.c.f==='user'){const m=mk(cv.width,cv.height),q=m.getContext('2d');q.translate(cv.width,0);q.scale(-1,1);q.drawImage(cv,0,0);cv=m}
+    res.push(cv);
+    log(`[${j.c.name||'الكاميرا'}] إطارات مدموجة: ${rep.n} · مرفوضة (ضبابية/تحرك شديد): ${rep.rej}`);
+    if(rep.hot)log(`   بكسلات ساخنة/ميتة مُصلَحة: ${rep.hot} (النجوم محفوظة)`);
+    log(`   اهتزاز مصحَّح: متوسط ${rep.shake.toFixed(1)}px بدقة جزء من بكسل`);
+    log(`   الضجيج: ${rep.noise0.toFixed(1)} ← ${rep.noiseStack.toFixed(2)} (تحسّن ×${(rep.noise0/Math.max(rep.noiseStack,1e-3)).toFixed(1)}، النظري √${rep.neff.toFixed(0)} = ×${Math.sqrt(rep.neff).toFixed(1)})`);
+    if(rep.sunFrac>.01)log(`   مصدر ضوء قوي يغطي ${(rep.sunFrac*100).toFixed(1)}% من الصورة — حُميت تفاصيله بلا هالات`);
+    log(`   المشهد: ${rep.scene} · الإضاءة رُفعت في الظلال فقط بمتوسط ×${rep.lift.toFixed(1)} ومصادر الضوء محفوظة (قص الأضواء ${(rep.clipFrac*100).toFixed(2)}%)`);
+    log(`   ضجيج نهائي ${rep.noiseFinal.toFixed(2)} · متوسط السطوع ${(rep.meanOut*100).toFixed(0)}%${rep.up>1?' · دقة فائقة ×'+rep.up:''} · استعادة الحدة ✓`)}
+  let d3=null;if(res.length>1&&S.s3d){log('بناء العمق ثلاثي الأبعاد من اختلاف المنظر بين الكاميرات (بدون تقريب أو تبعيد)…');await sleep(60);try{d3=await build3D(res);log('العمق جاهز ✓ (التقط ثم افتح عنصر 3D من المعرض)')}catch(e){log('تعذّر بناء العمق: '+(e&&e.message||e))}}
+  let out=res[0];
+  if(res.length>1&&!d3){log('دمج كل الكاميرات في صورة واحدة…');const n=res.length,cols=Math.ceil(Math.sqrt(n)),rows=Math.ceil(n/cols),tw=Math.min(res[0].width,1400),th=Math.round(tw*res[0].height/res[0].width),cv=mk(tw*cols,th*rows),q=cv.getContext('2d');
+    res.forEach((r,i)=>{const k=Math.max(tw/r.width,th/r.height),x=(i%cols)*tw,y=(i/cols|0)*th;q.save();q.beginPath();q.rect(x,y,tw,th);q.clip();q.drawImage(r,x+(tw-r.width*k)/2,y+(th-r.height*k)/2,r.width*k,r.height*k);q.restore()});
+    out=cv;res.slice().reverse().forEach(r=>addGal({kind:'img',canvas:r}))}
+  if(d3){res.slice(1).reverse().forEach(r=>addGal({kind:'img',canvas:r}));addGal({kind:'3d',canvas:res[0],depth:d3.depth,dw:d3.w,dh:d3.h})}else addGal({kind:'img',canvas:out});navigator.vibrate?.(60);
+  $('#ps').textContent='جاهزة ✓';$('#pdone').textContent='عرض النتيجة';$('#pdone').style.display='';
+  await new Promise(r=>$('#pdone').onclick=r);$('#prog').style.display='none';S.busy=false;openEd(S.gal[0])}
+$('#pfin').onclick=()=>S.stop=true;$('#pcan').onclick=()=>{S.cancel=true;S.stop=true;vidCancel=true};
+
+/* ---------- الفيديو + تحسين المحرك ---------- */
+let rec=null,chunks=[],rt0=0,rti,vidCancel=false;
+const VM=['video/mp4;codecs=avc1','video/webm;codecs=vp9,opus','video/webm'].find(m=>window.MediaRecorder&&MediaRecorder.isTypeSupported(m));
+async function toggleRec(){
+  if(rec){rec.stop();return}if(S.busy)return;if(!VM){toast('تسجيل الفيديو غير مدعوم على هذا الجهاز');return}
+  const c=S.cams[0];if(!c)return;chunks=[];const d=c.d;
+  rec=new MediaRecorder(c.st,{mimeType:VM,videoBitsPerSecond:14e6});rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);
+  rec.onstop=async()=>{clearInterval(rti);$('#shutter').classList.remove('rec');$('#rt').textContent='';const dur=(performance.now()-rt0)/1000,b=new Blob(chunks,{type:VM});rec=null;
+    addGal({kind:'vid',blob:b,name:'noor-original'});toast('تم حفظ الفيديو الأصلي في المعرض');if($('#vEnh').checked)await enhanceVideo(b,d,dur)};
+  rec.start(1000);rt0=performance.now();$('#shutter').classList.add('rec');rti=setInterval(()=>$('#rt').textContent='● '+fmt((performance.now()-rt0)/1000),500)}
+async function enhanceVideo(blob,d,dur){
+  S.busy=true;vidCancel=false;$('#plog').innerHTML='';$('#prog').style.display='flex';$('#pfin').style.display='none';log('المحرك يحسّن الفيديو (يستغرق نفس مدة الفيديو)');
+  try{const v=document.createElement('video');v.src=URL.createObjectURL(blob);v.playsInline=true;await new Promise(r=>v.onloadedmetadata=r);
+    const W=v.videoWidth,H=v.videoHeight,cv=mk(W,H),x=cv.getContext('2d'),pv=mk(W,H),px=pv.getContext('2d'),tm=mk(W,H),tx=tm.getContext('2d');
+    const F='url(#sh) contrast(1.08) saturate(1.15) brightness(1.06)';tx.filter=F;if(tx.filter==='none')tx.filter='contrast(1.08) saturate(1.15) brightness(1.06)';
+    let at=[];try{const ac=new AudioContext(),s=ac.createMediaElementSource(v),ds=ac.createMediaStreamDestination();s.connect(ds);at=ds.stream.getAudioTracks()}catch(e){}
+    const o=cv.captureStream(30);at.forEach(t=>o.addTrack(t));const ch=[],r=new MediaRecorder(o,{mimeType:VM,videoBitsPerSecond:16e6});r.ondataavailable=e=>e.data.size&&ch.push(e.data);
+    const done=new Promise(res=>r.onstop=res);r.start(1000);await v.play();const t0=performance.now();
+    await new Promise(res=>{const f=()=>{if(v.ended||vidCancel){res();return}
+      const sw=W/d,sh=H/d;tx.drawImage(v,(W-sw)/2,(H-sh)/2,sw,sh,0,0,W,H);
+      x.globalAlpha=1;x.drawImage(pv,0,0);x.globalAlpha=.6;x.drawImage(tm,0,0);x.globalAlpha=1;px.drawImage(cv,0,0);
+      const p=Math.min(1,(performance.now()-t0)/1000/dur);$('#ring').style.setProperty('--p',p*360+'deg');$('#pt').textContent=fmt(dur-(performance.now()-t0)/1000);$('#pn').textContent='تقليل ضجيج زمني + حدّة';$('#ps').textContent=d>1?'زوم رقمي ×'+d.toFixed(1):'';
+      requestAnimationFrame(f)};f()});
+    v.pause();r.stop();await done;if(!vidCancel){addGal({kind:'vid',blob:new Blob(ch,{type:VM}),name:'noor-enhanced'});navigator.vibrate?.(60);toast('انتهى تحسين الفيديو — شوفه في المعرض')}
+  }catch(e){toast('تعذّر تحسين الفيديو على هذا الجهاز')}
+  $('#prog').style.display='none';S.busy=false}
+
+$('#shutter').onclick=()=>S.mode==='video'?toggleRec():shoot();
+
+/* ---------- المحرر ---------- */
+const E0={br:0,ct:0,sa:0,warm:0,sh:0,sharp:0,bw:0};let E={...E0},EI=null,EP=null;
+const SL=[['br','السطوع',-50,50],['ct','التباين',-50,50],['sa','التشبّع',-100,100],['warm','الدفء',-60,60],['sh','الظلال',0,100],['sharp','الحدّة',0,100]];
+const PS={'أصلي':{},'تلقائي':{br:4,ct:12,sa:14,sh:25,sharp:30},'حيوي':{ct:18,sa:35,sharp:25},'أبيض وأسود':{bw:1,ct:20,sharp:20},'سينمائي':{ct:15,sa:-10,warm:-15,sh:30,br:-4},'دافئ':{warm:35,sa:10,br:3},'إضاءة قصوى':{br:12,sh:60,ct:8,sharp:30}};
+$('#eds2').innerHTML=SL.map(([k,l,a,b])=>`<label><span>${l}</span><input type="range" data-k="${k}" min="${a}" max="${b}" value="0"></label>`).join('');
+Object.keys(PS).forEach(n=>{const b=document.createElement('button');b.className='chip';b.textContent=n;b.onclick=()=>{E={...E0,...PS[n]};syncSl();draw()};$('#edp').append(b)});
+function syncSl(){document.querySelectorAll('#eds2 input').forEach(i=>i.value=E[i.dataset.k])}
+document.querySelectorAll('#eds2 input').forEach(i=>i.oninput=()=>{E[i.dataset.k]=+i.value;draw()});
+function adjust(src,max){const sc=Math.min(1,max/Math.max(src.width,src.height)),w=src.width*sc|0,h=src.height*sc|0,cv=mk(w,h),x=cv.getContext('2d');x.drawImage(src,0,0,w,h);
+  const id=x.getImageData(0,0,w,h),d=id.data;let bl=null;if(E.sharp>0)bl=blurOf(cv,2).getContext('2d').getImageData(0,0,w,h).data;
+  const br=E.br*2.55,ct=1+E.ct/100,sa=1+E.sa/100,wm=E.warm*.6,sh=E.sh*.7,a=E.sharp/50;
+  for(let i=0;i<d.length;i+=4){let r=d[i],g=d[i+1],b=d[i+2];
+    if(bl){r+=a*(r-bl[i]);g+=a*(g-bl[i+1]);b+=a*(b-bl[i+2])}
+    r+=br+wm;g+=br+wm*.2;b+=br-wm;let l=.299*r+.587*g+.114*b;
+    if(sh){const t=Math.max(0,1-l/170),k=sh*t*t;r+=k;g+=k;b+=k}
+    r=(r-128)*ct+128;g=(g-128)*ct+128;b=(b-128)*ct+128;l=.299*r+.587*g+.114*b;
+    if(E.bw){r=g=b=l}else{r=l+(r-l)*sa;g=l+(g-l)*sa;b=l+(b-l)*sa}d[i]=r;d[i+1]=g;d[i+2]=b}
+  x.putImageData(id,0,0);return cv}
+let raf=0;function draw(){cancelAnimationFrame(raf);raf=requestAnimationFrame(()=>{const c=adjust(EI.canvas,1000);$('#edv').innerHTML='';$('#edv').append(c)})}
+function openEd(it){if(it.kind==='vid')return playVid(it);if(it.kind==='3d')return open3D(it);EI=it;E={...E0};syncSl();$('#ed').style.display='flex';$('#gal').style.display='none';draw()}
+$('#edx').onclick=()=>$('#ed').style.display='none';
+$('#edr').onclick=()=>{const s=EI.canvas,c=mk(s.height,s.width),q=c.getContext('2d');q.translate(c.width,0);q.rotate(Math.PI/2);q.drawImage(s,0,0);EI.canvas=c;draw()};
+$('#eds').onclick=()=>adjust(EI.canvas,1e5).toBlob(b=>{dl(b,'noor-'+Date.now()+'.jpg');toast('تم الحفظ')},'image/jpeg',.95);
+
+/* ---------- المعرض ---------- */
+let VI=null;function playVid(it){VI=it;const v=$('#vp video');v.src=URL.createObjectURL(it.blob);$('#vpt').textContent=it.name==='noor-enhanced'?'الفيديو المحسّن':'الفيديو الأصلي';$('#vp').style.display='flex';$('#gal').style.display='none'}
+$('#vpx').onclick=()=>{$('#vp video').pause();$('#vp').style.display='none'};
+$('#vps').onclick=()=>dl(VI.blob,VI.name+'-'+Date.now()+(VM&&VM.includes('mp4')?'.mp4':'.webm'));
+$('#gth').onclick=()=>{const g=$('#gg');g.innerHTML='';if(!S.gal.length)g.textContent='ما في صور بعد. التقط أول صورة!';
+  S.gal.forEach(it=>{let e;if(it.kind!=='vid'){e=mk(300,300);const q=e.getContext('2d'),s=it.canvas,k=Math.max(300/s.width,300/s.height);q.drawImage(s,(300-s.width*k)/2,(300-s.height*k)/2,s.width*k,s.height*k);if(it.kind==='3d'){q.fillStyle='#ffc861';q.font='bold 44px sans-serif';q.fillText('3D',14,56)}}
+    else{e=document.createElement('video');e.src=URL.createObjectURL(it.blob)+'#t=0.1';e.muted=true;e.preload='metadata'}e.onclick=()=>openEd(it);g.append(e)});$('#gal').style.display='flex'};
+$('#fexp').onchange=e=>S.fexp=+e.target.value;$('#stb').onclick=()=>{$('#gal').style.display='none';runSelfTest()};
+$('#gx').onclick=()=>$('#gal').style.display='none';
+
+
+/* ---------- حماية التعريض عند الأضواء القوية ---------- */
+async function protectExposure(){const c=S.cams[0];if(!c)return;const cp=c.tr.getCapabilities?.()||{};
+  if(!cp.exposureCompensation){log('الجهاز لا يسمح بخفض التعريض — المحرك يحمي الأضواء برمجياً');return}
+  const t=mk(96,54),x=t.getContext('2d',{willReadFrequently:true}),clip=()=>{x.drawImage(c.v,0,0,96,54);const d=x.getImageData(0,0,96,54).data;let n=0;for(let i=0;i<d.length;i+=4)if(Math.max(d[i],d[i+1],d[i+2])>=250)n++;return n/5184};
+  let ev=0,f=clip(),k=0;if(f<.05)return;const st=cp.exposureCompensation.step||.33;
+  while(f>.03&&k<2){ev=Math.max(cp.exposureCompensation.min,ev-Math.max(.67,st*2));await c.tr.applyConstraints({advanced:[{exposureCompensation:ev}]}).catch(()=>{});await sleep(450);f=clip();k++}
+  if(ev<0)log('أضواء قوية: خفّضنا التعريض '+ev.toFixed(1)+' EV لحماية التفاصيل (الدمج يعوّض الضجيج)')}
+
+/* ---------- ثلاثي الأبعاد: عمق من اختلاف المنظر، كل كاميرا تبقى 2D كما تراها ---------- */
+async function build3D(res){const w=256,h=144,tg=cv=>{const t=mk(w,h),q=t.getContext('2d'),k=Math.max(w/cv.width,h/cv.height);q.drawImage(cv,(w-cv.width*k)/2,(h-cv.height*k)/2,cv.width*k,cv.height*k);
+    const d=q.getImageData(0,0,w,h).data,g=new Float32Array(w*h);for(let i=0;i<w*h;i++)g[i]=(d[i*4]+d[i*4+1]*2+d[i*4+2])/4;return norm(g).map(v=>v*40+128)};
+  const gA=tg(res[0]);let acc=new Float32Array(w*h);
+  for(let i=1;i<res.length;i++){await sleep(30);const r=depthFromViews(gA,tg(res[i]),w,h);for(let k=0;k<acc.length;k++)acc[k]+=r.depth[k]/(res.length-1)}
+  const u=new Uint8Array(w*h);for(let k=0;k<u.length;k++)u[k]=clamp(acc[k]*255,0,255);return{depth:u,w,h}}
+let V3=null,gl3=null,v3off=[0,0],v3tg=[0,0],v3drag=false,v3auto=true,v3raf=0;
+function open3D(it){V3=it;$('#v3').style.display='flex';$('#gal').style.display='none';const cv=$('#v3c'),W=Math.min(1280,it.canvas.width),H=Math.round(W*it.canvas.height/it.canvas.width);cv.width=W;cv.height=H;
+  const gl=cv.getContext('webgl');if(!gl){toast('العرض ثلاثي الأبعاد غير متاح على هذا الجهاز');return}gl3=gl;
+  const sh=(t,src)=>{const o=gl.createShader(t);gl.shaderSource(o,src);gl.compileShader(o);return o},pr=gl.createProgram();
+  gl.attachShader(pr,sh(gl.VERTEX_SHADER,'attribute vec2 p;varying vec2 uv;void main(){uv=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0.,1.);}'));
+  gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,'precision mediump float;varying vec2 uv;uniform sampler2D im,dp;uniform vec2 off;uniform float amt;void main(){vec2 p=uv;for(int i=0;i<10;i++){float d=texture2D(dp,p).r;p=uv-off*amt*(d-.5);}gl_FragColor=texture2D(im,clamp(p,0.,1.));}'));
+  gl.linkProgram(pr);gl.useProgram(pr);const bf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,bf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+  const ap=gl.getAttribLocation(pr,'p');gl.enableVertexAttribArray(ap);gl.vertexAttribPointer(ap,2,gl.FLOAT,false,0,0);
+  const tex=(unit,fn)=>{const t=gl.createTexture();gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,t);fn();gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE)};
+  tex(0,()=>gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,it.canvas));
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);tex(1,()=>gl.texImage2D(gl.TEXTURE_2D,0,gl.LUMINANCE,it.dw,it.dh,0,gl.LUMINANCE,gl.UNSIGNED_BYTE,it.depth));
+  gl.uniform1i(gl.getUniformLocation(pr,'im'),0);gl.uniform1i(gl.getUniformLocation(pr,'dp'),1);
+  const uo=gl.getUniformLocation(pr,'off'),ua=gl.getUniformLocation(pr,'amt');gl.viewport(0,0,W,H);v3off=[0,0];v3tg=[0,0];v3auto=true;cancelAnimationFrame(v3raf);
+  const t0=performance.now(),loop=()=>{if($('#v3').style.display==='none')return;if(v3auto){const t=(performance.now()-t0)/1000;v3tg=[Math.sin(t*1.3)*.8,Math.cos(t*.9)*.35]}
+    v3off[0]+=(v3tg[0]-v3off[0])*.18;v3off[1]+=(v3tg[1]-v3off[1])*.18;gl.uniform2f(uo,v3off[0],v3off[1]);gl.uniform1f(ua,$('#v3r').value/100*.09);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);v3raf=requestAnimationFrame(loop)};loop()}
+(()=>{const c=$('#v3c'),mv=e=>{if(!v3drag)return;const r=c.getBoundingClientRect();v3tg=[((e.clientX-r.left)/r.width-.5)*2,((e.clientY-r.top)/r.height-.5)*2]};
+  c.addEventListener('pointerdown',e=>{v3drag=true;v3auto=false;mv(e)});c.addEventListener('pointermove',mv);addEventListener('pointerup',()=>v3drag=false);
+  addEventListener('deviceorientation',e=>{if($('#v3').style.display!=='flex'||v3drag||e.gamma==null)return;v3auto=false;v3tg=[clamp(e.gamma/25,-1,1),clamp((e.beta-45)/25,-1,1)]})})();
+$('#v3x').onclick=()=>{$('#v3').style.display='none';cancelAnimationFrame(v3raf)};
+$('#v3e').onclick=()=>{$('#v3').style.display='none';cancelAnimationFrame(v3raf);openEd({kind:'img',canvas:V3.canvas})};
+$('#v3d').onclick=()=>{const c=mk(V3.dw,V3.dh),q=c.getContext('2d'),id=q.createImageData(V3.dw,V3.dh);for(let i=0;i<V3.dw*V3.dh;i++){const v=V3.depth[i];id.data[i*4]=id.data[i*4+1]=id.data[i*4+2]=v;id.data[i*4+3]=255}q.putImageData(id,0,0);
+  const o=mk(V3.canvas.width,V3.canvas.height),x=o.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(c,0,0,o.width,o.height);o.toBlob(b=>{dl(b,'noor-depth-'+Date.now()+'.png');toast('تم حفظ خريطة العمق')},'image/png')};
+$('#v3a').onclick=()=>{const W=Math.min(1280,V3.canvas.width),H=Math.round(W*V3.canvas.height/V3.canvas.width),a=mk(W,H),q=a.getContext('2d',{willReadFrequently:true});q.drawImage(V3.canvas,0,0,W,H);const src=q.getImageData(0,0,W,H).data,out=q.createImageData(W,H),mx=W*.02*($('#v3r').value/60);
+  for(let y=0;y<H;y++){const dy=Math.min(V3.dh-1,(y*V3.dh/H)|0);for(let x=0;x<W;x++){const d=V3.depth[dy*V3.dw+Math.min(V3.dw-1,(x*V3.dw/W)|0)]/255-.5,sh=d*mx,xl=clamp(Math.round(x+sh),0,W-1),xr=clamp(Math.round(x-sh),0,W-1),i=(y*W+x)*4;
+    out.data[i]=src[(y*W+xl)*4];out.data[i+1]=src[(y*W+xr)*4+1];out.data[i+2]=src[(y*W+xr)*4+2];out.data[i+3]=255}}
+  q.putImageData(out,0,0);a.toBlob(b=>{dl(b,'noor-3d-anaglyph-'+Date.now()+'.png');toast('تم حفظ صورة النظارة الحمراء/الزرقاء')},'image/png')};
+
+/* ---------- الإعدادات ---------- */
+const KEYS=['native','camCount','lay','s3d','depthAmt','fexp','delay','autoEV','grid','protect','lift','detail','sharp','deconv','cap','hq','preset'];
+const store={get(){try{return JSON.parse(localStorage.getItem('noor')||'{}')}catch(e){return{}}},set(o){try{localStorage.setItem('noor',JSON.stringify(o))}catch(e){}}};
+function saveSettings(){const o={};KEYS.forEach(k=>o[k]=S[k]);store.set(o)}
+function applyGrid(){$('#grid').style.display=S.grid?'block':'none'}
+function loadSettings(){const o=store.get();KEYS.forEach(k=>{if(o[k]!==undefined)S[k]=o[k]});S.multi=S.camCount>1;applyGrid()}
+const SET=[
+ ['الكاميرات',[
+  ['seg','camCount','عدد الكاميرات الخلفية التي تعمل معاً',[[1,'1'],[2,'2'],[3,'3'],[9,'الكل']],()=>{S.multi=S.camCount>1;startCams()}],
+  ['seg','lay','طريقة عرض الكاميرات',[['strip','شريط'],['grid','شبكة']],()=>{mount();applyZoom()}],
+  ['tog','native','تحكم مباشر بكاميرا النظام (كشاف حقيقي وعدة عدسات)',()=>startCams()],
+  ['tog','s3d','بناء صورة 3D تلقائياً (كاميرتان فأكثر)'],
+  ['rng','depthAmt','قوة العمق في العرض',10,100]]],
+ ['الالتقاط',[
+  ['num','dur','مدة التجميع (بالثواني)',1,86400,v=>setDur(v)],
+  ['sel','fexp','تعريض كل إطار (يلزم حامل)',[[0,'تلقائي'],[.0333,'1/30'],[.0667,'1/15'],[.125,'1/8'],[.25,'1/4'],[.5,'1/2'],[1,'1 ثانية']]],
+  ['seg','delay','مؤقّت قبل التصوير',[[0,'بدون'],[3,'3ث'],[10,'10ث']]],
+  ['tog','autoEV','حماية الأضواء القوية بخفض التعريض تلقائياً'],
+  ['tog','grid','شبكة التأطير',applyGrid]]],
+ ['المحرك',[
+  ['seg','preset','نمط المعالجة',[['safe','محافظ'],['balanced','متوازن'],['strong','قوي']],()=>{applyPreset();renderSettings()}],
+  ['rng','protect','حماية الأضواء القوية (شمس/مصابيح)',0,100],
+  ['rng','lift','رفع الظلال (جوّ المشهد)',0,150],
+  ['rng','detail','تفاصيل البعيد ⟷ نعومة أكثر',0,100],
+  ['rng','sharp','الحدّة',0,100],
+  ['tog','deconv','استعادة الحدة (إلغاء التمويه)'],
+  ['tog','hq','استيفاء عالي الدقة (تفاصيل أوضح، أبطأ قليلاً)'],
+  ['seg','cap','دقة المعالجة',[[1280,'1280'],[1920,'1920'],[2560,'2560']]]]],
+ ['متقدم',[
+  ['btn','معلومات الكاميرات الحقيقية',()=>{$('#set').style.display='none';showCamInfo()}],
+  ['btn','اختبار المحرك',()=>{$('#set').style.display='none';runSelfTest()}],
+  ['btn','إعادة الإعدادات الافتراضية',()=>{Object.assign(S,{camCount:1,lay:'strip',s3d:true,depthAmt:60,fexp:0,delay:0,autoEV:true,grid:false,preset:'balanced',protect:60,lift:85,detail:50,sharp:22,deconv:true,hq:true,native:true,cap:1920});S.multi=false;saveSettings();applyGrid();renderSettings();startCams()}]]]];
+const PRESETS={safe:{lift:60,detail:60,sharp:12,deconv:false,protect:70},balanced:{lift:85,detail:50,sharp:22,deconv:true,protect:60},strong:{lift:120,detail:40,sharp:40,deconv:true,protect:55}};
+function applyPreset(){Object.assign(S,PRESETS[S.preset]||PRESETS.balanced);saveSettings()}
+function renderSettings(){const b=$('#setb');b.innerHTML='';
+  SET.forEach(([title,items])=>{const sec=document.createElement('div');sec.className='sec';sec.innerHTML='<h3>'+title+'</h3>';
+    items.forEach(([t,k,l,a,bb,cb])=>{const r=document.createElement('div');r.className='srow';const lab=document.createElement('label');lab.textContent=t==='btn'?'':l;r.append(lab);
+      const done=f=>{saveSettings();f&&f()};
+      if(t==='seg'){const g=document.createElement('div');g.className='seg';a.forEach(([v,n])=>{const x=document.createElement('button');x.textContent=n;x.className=S[k]===v?'on':'';x.onclick=()=>{S[k]=v;[...g.children].forEach(c=>c.className='');x.className='on';done(bb)};g.append(x)});r.append(g)}
+      else if(t==='tog'){const i=document.createElement('input');i.type='checkbox';i.checked=!!S[k];i.onchange=()=>{S[k]=i.checked;done(a)};r.append(i)}
+      else if(t==='rng'){const i=document.createElement('input');i.type='range';i.min=a;i.max=bb;i.value=S[k];const o=document.createElement('output');o.textContent=S[k];i.oninput=()=>{S[k]=+i.value;o.textContent=i.value};i.onchange=()=>done();r.append(i,o)}
+      else if(t==='num'){const i=document.createElement('input');i.type='number';i.min=a;i.max=bb;i.value=S[k];i.onchange=()=>{cb(+i.value)};r.append(i)}
+      else if(t==='sel'){const i=document.createElement('select');a.forEach(([v,n])=>{const o=document.createElement('option');o.value=v;o.textContent=n;if(+v===S[k])o.selected=true;i.append(o)});i.onchange=()=>{S[k]=+i.value;done()};r.append(i)}
+      else if(t==='btn'){const x=document.createElement('button');x.className='btn';x.textContent=k;x.onclick=a;lab.remove();r.append(x)}
+      sec.append(r)});b.append(sec)})}
+$('#bSet').onclick=()=>{renderSettings();$('#set').style.display='flex'};
+$('#setx').onclick=()=>$('#set').style.display='none';
+
+const _sd=setDur;setDur=function(v){_sd(v);updDur()};
+const _sm=setMode;setMode=async function(m){await _sm(m);$('#durChip').style.display=m==='video'?'none':''};
+loadSettings();setMode('smart');startCams();
+</script>
+</body>
+</html>
