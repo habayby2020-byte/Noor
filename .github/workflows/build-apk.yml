@@ -11,14 +11,43 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-java@v4
+      # يتأكد أن مشروع أندرويد موجود فعلاً ويحدد مكانه، ويطبع محتوى المستودع إذا كان فيه نقص
+      - name: Locate and verify Android project
+        id: locate
+        run: |
+          S=$(find . -maxdepth 3 -name 'settings.gradle*' -not -path './.git/*' | head -n1)
+          if [ -z "$S" ]; then
+            echo "::error::لا يوجد settings.gradle.kts في المستودع"
+            find . -not -path './.git/*' -type f | head -n 80
+            exit 1
+          fi
+          DIR=$(dirname "$S")
+          echo "مجلد المشروع: $DIR"
+          MISSING=0
+          for f in app/build.gradle.kts app/src/main/AndroidManifest.xml \
+                   app/src/main/java/com/noor/camera/MainActivity.kt \
+                   app/src/main/assets/index.html; do
+            if [ ! -f "$DIR/$f" ]; then
+              echo "::error::ملف ناقص في المستودع: $f"
+              MISSING=1
+            fi
+          done
+          if [ "$MISSING" = "1" ]; then
+            echo "محتوى المستودع الحالي:"
+            find . -not -path './.git/*' -type f | head -n 80
+            exit 1
+          fi
+          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 17
 
-      - uses: gradle/actions/setup-gradle@v4
+      # نسخة Gradle 8.9 متوافقة مع إضافة أندرويد 8.5.2 المستخدمة في المشروع؛ لا ترفعها دون رفع الإضافة معها
+      - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: 8.9
 
@@ -33,12 +62,17 @@ jobs:
           echo "NOOR_KS_PASS=noor-ci-pass" >> "$GITHUB_ENV"
           echo "NOOR_KS_ALIAS=noor" >> "$GITHUB_ENV"
 
+      - name: Show project modules
+        working-directory: ${{ steps.locate.outputs.dir }}
+        run: gradle --no-daemon projects
+
       - name: Build release APK
-        run: gradle --no-daemon assembleRelease
+        working-directory: ${{ steps.locate.outputs.dir }}
+        run: gradle --no-daemon :app:assembleRelease
 
       - name: Upload APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: noor-camera-apk
-          path: app/build/outputs/apk/release/*.apk
+          path: ${{ steps.locate.outputs.dir }}/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
