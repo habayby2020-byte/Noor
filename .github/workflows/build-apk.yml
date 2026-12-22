@@ -13,32 +13,39 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # يتأكد أن مشروع أندرويد موجود فعلاً ويحدد مكانه، ويطبع محتوى المستودع إذا كان فيه نقص
-      - name: Locate and verify Android project
+      # يجهّز مشروع أندرويد: إذا كانت المجلدات سليمة يستخدمها، وإلا يفك noor-camera-android.zip الموجود في المستودع
+      - name: Prepare Android project
         id: locate
         run: |
-          S=$(find . -maxdepth 3 -name 'settings.gradle*' -not -path './.git/*' | head -n1)
-          if [ -z "$S" ]; then
-            echo "::error::لا يوجد settings.gradle.kts في المستودع"
-            find . -not -path './.git/*' -type f | head -n 80
+          DIR=""
+          if [ -f app/build.gradle.kts ] && [ -f settings.gradle.kts ]; then
+            DIR="."
+          else
+            Z=$(find . -maxdepth 2 -name '*.zip' -not -path './.git/*' | head -n1)
+            if [ -n "$Z" ]; then
+              echo "المجلدات غير سليمة في المستودع، سنفك: $Z"
+              mkdir -p _noor_project
+              unzip -q -o "$Z" -d _noor_project
+              S=$(find _noor_project -maxdepth 3 -name 'settings.gradle.kts' | head -n1)
+              [ -n "$S" ] && DIR=$(dirname "$S")
+            fi
+          fi
+          if [ -z "$DIR" ]; then
+            echo "::error::لم نجد مشروع أندرويد: ارفع noor-camera-android.zip إلى جذر المستودع"
+            find . -not -path './.git/*' -type f | head -n 60
             exit 1
           fi
-          DIR=$(dirname "$S")
           echo "مجلد المشروع: $DIR"
           MISSING=0
           for f in app/build.gradle.kts app/src/main/AndroidManifest.xml \
                    app/src/main/java/com/noor/camera/MainActivity.kt \
                    app/src/main/assets/index.html; do
             if [ ! -f "$DIR/$f" ]; then
-              echo "::error::ملف ناقص في المستودع: $f"
+              echo "::error::ملف ناقص: $f"
               MISSING=1
             fi
           done
-          if [ "$MISSING" = "1" ]; then
-            echo "محتوى المستودع الحالي:"
-            find . -not -path './.git/*' -type f | head -n 80
-            exit 1
-          fi
+          [ "$MISSING" = "1" ] && exit 1
           echo "dir=$DIR" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-java@v6
@@ -61,10 +68,6 @@ jobs:
           echo "NOOR_KS_PATH=$RUNNER_TEMP/noor.jks" >> "$GITHUB_ENV"
           echo "NOOR_KS_PASS=noor-ci-pass" >> "$GITHUB_ENV"
           echo "NOOR_KS_ALIAS=noor" >> "$GITHUB_ENV"
-
-      - name: Show project modules
-        working-directory: ${{ steps.locate.outputs.dir }}
-        run: gradle --no-daemon projects
 
       - name: Build release APK
         working-directory: ${{ steps.locate.outputs.dir }}
