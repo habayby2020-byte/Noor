@@ -18,12 +18,12 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Install 7zip
+      - name: Install Extraction Tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y 7zip
+          sudo apt-get install -y p7zip-full unzip unrar-free
 
-      - name: Extract All Archives to Repository Root
+      - name: Find and Extract All Archives
         shell: bash
         run: |
           set -e
@@ -34,6 +34,7 @@ jobs:
             found=0
 
             while IFS= read -r -d '' file; do
+
               [[ -n "${processed["$file"]+yes}" ]] && continue
 
               case "${file,,}" in
@@ -49,9 +50,19 @@ jobs:
 
               echo "Extracting: $file"
 
-              7zz e -y -aos \
-                "-o$GITHUB_WORKSPACE" \
-                "$file"
+              case "${file,,}" in
+                *.zip)
+                  unzip -o "$file" -d "$GITHUB_WORKSPACE"
+                  ;;
+                *.rar)
+                  unrar-free -x "$file" "$GITHUB_WORKSPACE/"
+                  ;;
+                *)
+                  7z x -y -aos \
+                    "-o$GITHUB_WORKSPACE" \
+                    "$file"
+                  ;;
+              esac
 
             done < <(
               find "$GITHUB_WORKSPACE" \
@@ -60,13 +71,15 @@ jobs:
                 -print0
             )
 
-            [[ "$found" -eq 0 ]] && break
+            if [[ "$found" -eq 0 ]]; then
+              break
+            fi
           done
 
       - name: Commit Extracted Files
         run: |
           git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.email "41898282+users.noreply.github.com"
 
           git add -A
 
